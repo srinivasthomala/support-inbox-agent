@@ -1,0 +1,41 @@
+{
+  "updated": "2026-12-01",
+  "currency": "USD",
+  "products": [
+    {"id": "house-espresso", "name": "House Espresso", "origin": "Brazil and Colombia blend", "roast": "medium-dark",
+     "notes": "chocolate, toasted nut, low acidity; built for milk drinks",
+     "tiers": [{"min_kg": 5, "price_per_kg": 24.00}, {"min_kg": 10, "price_per_kg": 21.50}, {"min_kg": 25, "price_per_kg": 19.50}],
+     "floor_price_per_kg": 18.00},
+    {"id": "colombia-huila", "name": "Colombia Huila", "origin": "Huila, Colombia", "roast": "medium",
+     "notes": "caramel, red apple; works as espresso or filter",
+     "tiers": [{"min_kg": 5, "price_per_kg": 28.00}, {"min_kg": 10, "price_per_kg": 25.50}, {"min_kg": 25, "price_per_kg": 23.50}],
+     "floor_price_per_kg": 21.50},
+    {"id": "ethiopia-guji", "name": "Ethiopia Guji", "origin": "Guji, Ethiopia", "roast": "light",
+     "notes": "peach, jasmine, bergamot; best as filter or a single-origin espresso",
+     "tiers": [{"min_kg": 5, "price_per_kg": 34.00}, {"min_kg": 10, "price_per_kg": 31.00}, {"min_kg": 25, "price_per_kg": 29.00}],
+     "floor_price_per_kg": 26.50},
+    {"id": "decaf-swiss-water", "name": "Decaf (Swiss Water)", "origin": "Cajamarca, Peru", "roast": "medium",
+     "notes": "milk chocolate, plum; chemical-free decaf",
+     "tiers": [{"min_kg": 5, "price_per_kg": 30.00}, {"min_kg": 10, "price_per_kg": 27.50}, {"min_kg": 25, "price_per_kg": 26.00}],
+     "floor_price_per_kg": 24.00}
+  ],
+  "terms": {
+    "minimum_order": "5 kg per order, any mix of coffees.",
+    "pricing": "Prices are per kg and depend on the total weekly volume: 5 kg or more, 10 kg or more, 25 kg or more.",
+    "bags": "1 kg and 5 kg valve bags.",
+    "grind": "Whole bean by default. Ground for espresso, filter or French press at no extra cost, though we recommend whole bean for cafés.",
+    "roasting": "Roasted to order on Monday and Thursday. Orders placed by Sunday night ship after Monday's roast.",
+    "delivery": "Free delivery within the US on orders of 10 kg or more. Smaller orders pay a flat $15.00 per delivery. Ships the day after roasting by UPS Ground.",
+    "samples": "A free sample box (250 g of up to 3 coffees) for cafés, restaurants and offices that plan to order at least 5 kg a week.",
+    "payment": "First order paid by card when ordering. Net 14 invoicing after three orders.",
+    "equipment": "We do not lease or sell grinders or espresso machines, but we can recommend local technicians.",
+    "contracts": "No contract. Standing weekly or fortnightly orders can be paused any time with 3 days' notice."
+  },
+  "delivery_fee": 15.00,
+  "free_delivery_min_kg": 10,
+  "discount_rules": {
+    "max_discount_pct": 10,
+    "min_kg_per_week_for_discount": 10,
+    "note": "Any discount or custom price needs a person's approval in Slack. Never below the floor price."
+  }
+}

@@ -107,18 +107,31 @@ class GmailInbox:
             )
         return emails
 
-    def send_reply(self, to: str, subject: str, body: str, thread_id: str, in_reply_to: str) -> None:
+    def send_reply(self, to: str, subject: str, body: str, thread_id: str, in_reply_to: str,
+                   reply_to: str = "") -> str | None:
         msg = EmailMessage()
         msg["To"] = to
         msg["From"] = self.address
         msg["Subject"] = subject
+        if reply_to:
+            msg["Reply-To"] = reply_to
         msg["Auto-Submitted"] = "auto-replied"  # tells other robots not to answer us (loop safety)
         if in_reply_to:
             msg["In-Reply-To"] = in_reply_to
             msg["References"] = in_reply_to
         msg.set_content(body)
         raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
-        self.svc.users().messages().send(userId="me", body={"raw": raw, "threadId": thread_id}).execute()
+        sent = self.svc.users().messages().send(userId="me", body={"raw": raw, "threadId": thread_id}).execute()
+        return sent.get("id")
+
+    def send_new(self, to: str, subject: str, body: str) -> str | None:
+        """A new email (not a reply), e.g. a notification to the operator."""
+        msg = EmailMessage()
+        msg["To"], msg["From"], msg["Subject"] = to, self.address, subject
+        msg["Auto-Submitted"] = "auto-generated"
+        msg.set_content(body)
+        raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+        return self.svc.users().messages().send(userId="me", body={"raw": raw}).execute().get("id")
 
     def mark_processed(self, message_id: str) -> None:
         self.svc.users().messages().modify(

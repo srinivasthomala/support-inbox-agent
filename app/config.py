@@ -48,6 +48,42 @@ class Settings(BaseSettings):
     # Turn the Gmail poller on (off in tests and local dev unless configured).
     poller_enabled: bool = False
 
+    # --- Agent 2: lead follow-up -------------------------------------------------
+    # Wholesale enquiries arrive at the same Gmail inbox through a plus alias,
+    # e.g. brewline.support+wholesale@gmail.com. Gmail delivers it to the same
+    # inbox; the poller routes it to the lead agent by that tag (and every later
+    # message in the thread by its thread id). Empty turns the lead agent off.
+    leads_inbox_tag: str = "wholesale"
+    leads_signature: str = "Brewline Wholesale"
+    booking_url: str = ""  # e.g. a Cal.com event for a 15-minute wholesale call
+    cal_webhook_secret: str = ""  # Cal.com webhook secret; marks leads as booked
+    slack_leads_channel_id: str = ""  # defaults to slack_channel_id
+    leads_sheet_tab: str = "Leads"  # tab in SHEET_ID, created on first use
+
+    # Follow-ups, counted from the agent's last message when the lead goes quiet.
+    followup_1_days: float = 2.0
+    followup_2_days: float = 3.0  # after the first follow-up
+    close_after_days: float = 4.0  # after the second follow-up
+    scheduler_poll_seconds: int = 30
+
+    # Safety limits per lead (enforced in code before every model run).
+    lead_max_runs: int = 10
+    lead_max_cost_usd: float = 1.00
+    lead_max_emails_per_day: int = 4
+    max_leads_per_hour: int = 20
+    lead_agent_max_steps: int = 8
+    lead_agent_deadline_seconds: float = 90.0
+
+    # Claude Opus 5.5 list prices, USD per million tokens, for cost per lead.
+    price_input_per_mtok: float = 4.0
+    price_output_per_mtok: float = 20.0
+
+    # --- Client home ----------------------------------------------------------------
+    # "Request a new agent" goes to Srinivas: Slack (this channel, else the main
+    # one) and, if set, an email from the Brewline inbox to this address.
+    slack_requests_channel_id: str = ""
+    owner_notify_email: str = ""
+
     @property
     def sync_database_url(self) -> str:
         url = self.database_url

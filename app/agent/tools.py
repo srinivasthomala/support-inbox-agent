@@ -308,7 +308,7 @@ class Toolbox:
 
         approval = RefundApproval(
             email_id=self.record.id, order_id=order.id, amount=round(args.amount, 2), reason=args.reason,
-            reply_if_approved=args.reply_if_approved, status="pending",
+            reply_if_approved=args.reply_if_approved, status="pending", created_at=utcnow(),
         )
         self.db.add(approval)
         self.db.commit()

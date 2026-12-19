@@ -23,7 +23,8 @@ class Email:
 
 class Inbox(Protocol):
     def fetch_new(self) -> list[Email]: ...
-    def send_reply(self, to: str, subject: str, body: str, thread_id: str, in_reply_to: str) -> None: ...
+    def send_reply(self, to: str, subject: str, body: str, thread_id: str, in_reply_to: str,
+                   reply_to: str = "") -> str | None: ...
     def mark_processed(self, message_id: str) -> None: ...
 
 
@@ -32,7 +33,7 @@ class Ledger(Protocol):
 
 
 class Notifier(Protocol):
-    def post_approval(self, approval_id: int, text: str) -> str | None: ...
+    def post_approval(self, approval_id: int, text: str, kind: str = "refund") -> str | None: ...
     def post_escalation(self, text: str) -> None: ...
     def update_approval(self, ts: str | None, text: str) -> None: ...
 
@@ -54,9 +55,10 @@ class FakeInbox:
     def fetch_new(self) -> list[Email]:
         return [e for e in self.pending if e.message_id not in self.processed]
 
-    def send_reply(self, to, subject, body, thread_id, in_reply_to):
+    def send_reply(self, to, subject, body, thread_id, in_reply_to, reply_to=""):
         self.sent.append({"to": to, "subject": subject, "body": body, "thread_id": thread_id,
-                          "in_reply_to": in_reply_to})
+                          "in_reply_to": in_reply_to, "reply_to": reply_to})
+        return f"sent-{len(self.sent)}"
 
     def mark_processed(self, message_id):
         self.processed.append(message_id)
@@ -73,12 +75,14 @@ class FakeLedger:
 class FakeNotifier:
     def __init__(self):
         self.approvals: list[tuple[int, str]] = []
+        self.approval_kinds: list[str] = []
         self.escalations: list[str] = []
         self.updates: list[tuple[str | None, str]] = []
 
-    def post_approval(self, approval_id, text):
+    def post_approval(self, approval_id, text, kind="refund"):
         self.approvals.append((approval_id, text))
-        return f"ts-{approval_id}"
+        self.approval_kinds.append(kind)
+        return f"ts-{kind}-{approval_id}"
 
     def post_escalation(self, text):
         self.escalations.append(text)

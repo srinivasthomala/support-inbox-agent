@@ -25,7 +25,9 @@ class Base(DeclarativeBase):
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    from app import clock
+
+    return clock.now()
 
 
 # --- Demo store ---------------------------------------------------------------
@@ -122,4 +124,7 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
+    import app.leads.models  # noqa: F401  (registers the lead agent's tables)
+    import app.home  # noqa: F401  (agent requests, agent status)
+
     Base.metadata.create_all(bind=engine())

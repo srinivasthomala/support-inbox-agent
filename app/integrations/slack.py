@@ -1,7 +1,10 @@
-"""Slack: escalations and refund approvals with Approve / Reject buttons.
+"""Slack: escalations and approvals with Approve / Reject buttons.
 
-Button clicks come back to POST /slack/actions, which verifies Slack's
-request signature before doing anything (see app/main.py).
+Two kinds of approval share one Slack app (Slack allows one interactivity URL
+per app): refunds from the support inbox agent and discount or custom-quote
+offers from the lead follow-up agent. Button clicks come back to
+POST /slack/actions, which verifies Slack's request signature before doing
+anything (see app/main.py).
 """
 from __future__ import annotations
 
@@ -9,13 +12,22 @@ from slack_sdk import WebClient
 
 from app.config import Settings
 
+# kind: (approve action id, reject action id, approve label, confirm title, confirm text)
+BUTTONS = {
+    "refund": ("approve_refund", "reject_refund", "Approve refund", "Issue this refund?",
+               "The customer is emailed right away."),
+    "quote": ("approve_quote", "reject_quote", "Approve offer", "Send this offer?",
+              "The lead is emailed the offer right away."),
+}
+
 
 class SlackNotifier:
-    def __init__(self, s: Settings):
+    def __init__(self, s: Settings, channel: str | None = None):
         self.client = WebClient(token=s.slack_bot_token)
-        self.channel = s.slack_channel_id
+        self.channel = channel or s.slack_channel_id
 
-    def post_approval(self, approval_id: int, text: str) -> str | None:
+    def post_approval(self, approval_id: int, text: str, kind: str = "refund") -> str | None:
+        approve_id, reject_id, label, title, confirm = BUTTONS[kind]
         resp = self.client.chat_postMessage(
             channel=self.channel,
             text=text,
@@ -25,17 +37,17 @@ class SlackNotifier:
                     "type": "actions",
                     "elements": [
                         {
-                            "type": "button", "style": "primary", "action_id": "approve_refund",
-                            "value": str(approval_id), "text": {"type": "plain_text", "text": "Approve refund"},
+                            "type": "button", "style": "primary", "action_id": approve_id,
+                            "value": str(approval_id), "text": {"type": "plain_text", "text": label},
                             "confirm": {
-                                "title": {"type": "plain_text", "text": "Issue this refund?"},
-                                "text": {"type": "mrkdwn", "text": "The customer is emailed right away."},
+                                "title": {"type": "plain_text", "text": title},
+                                "text": {"type": "mrkdwn", "text": confirm},
                                 "confirm": {"type": "plain_text", "text": "Approve"},
                                 "deny": {"type": "plain_text", "text": "Cancel"},
                             },
                         },
                         {
-                            "type": "button", "style": "danger", "action_id": "reject_refund",
+                            "type": "button", "style": "danger", "action_id": reject_id,
                             "value": str(approval_id), "text": {"type": "plain_text", "text": "Reject"},
                         },
                     ],
@@ -56,3 +68,8 @@ class SlackNotifier:
             )
         else:
             self.post_escalation(text)
+
+
+def slack_escape(text: str) -> str:
+    """Untrusted text (an email, a form) must not ping @channel or forge links in Slack."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
