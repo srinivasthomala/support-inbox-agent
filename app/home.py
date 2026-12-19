@@ -1,0 +1,360 @@
+"""The client home at /dashboard: both agents on one page, read from their own records.
+
+In order, as in the approved layout:
+1. Which agents are running (from the poller and scheduler heartbeats).
+2. Waiting on you: refunds (Agent 1) and offers (Agent 2) waiting for a person.
+3. One tab per agent with this month's numbers and recent items.
+4. "Request a new agent": the only thing on the dashboard that writes. The
+   request is saved first, then sent to Srinivas in Slack and by email. If
+   sending fails, the scheduler retries it, so a request is never lost.
+"""
+from __future__ import annotations
+
+import logging
+
+from datetime import datetime, timedelta
+from html import escape
+from urllib.parse import parse_qs, urlparse
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import DateTime, Integer, String, Text, func, select
+from sqlalchemy.orm import Mapped, Session, mapped_column
+
+from app.config import Settings, get_settings
+from app.dashboard import ACTIONS, AUTOMATIC, _aware, _duration, _money, _page, _when, require_login
+from app.db import Base, ProcessedEmail, RefundApproval, get_db, session, utcnow
+from app.integrations.slack import slack_escape
+from app.leads.dashboard import STATUS, offer_words, short_time, status_key
+from app.leads.models import Job, Lead, LeadEvent, QuoteApproval
+from app.leads.scheduler import EXTRA_HANDLERS, run_one
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/dashboard", include_in_schema=False)
+
+MAX_REQUESTS_PER_HOUR = 5
+STALE_HEARTBEAT = timedelta(minutes=5)
+
+
+class AgentRequest(Base):
+    __tablename__ = "agent_requests"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    description: Mapped[str] = mapped_column(Text)
+    contact: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    channels: Mapped[str] = mapped_column(String(64), default="")  # e.g. "slack,email"
+
+
+class AgentHeartbeat(Base):
+    """Last time each worker (inbox poller, scheduler) finished a round."""
+
+    __tablename__ = "agent_heartbeats"
+    name: Mapped[str] = mapped_column(String(32), primary_key=True)
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+def heartbeat(db: Session, name: str, ok: bool, error: str | None = None) -> None:
+    hb = db.get(AgentHeartbeat, name) or AgentHeartbeat(name=name)
+    if ok:
+        hb.last_ok_at = utcnow()
+    else:
+        hb.last_error, hb.last_error_at = (error or "")[:300], utcnow()
+    db.merge(hb)
+    db.commit()
+
+
+# --- Agent status -----------------------------------------------------------------------
+AGENTS = [
+    {"key": "support", "n": 1, "name": "Support inbox", "does": "Answers customer emails",
+     "workers": ("inbox",), "href": "/dashboard/support"},
+    {"key": "leads", "n": 2, "name": "Lead follow-up", "does": "Follows up every new lead",
+     "workers": ("inbox", "scheduler"), "href": "/dashboard/leads"},
+]
+
+
+def agent_status(db: Session, workers: tuple[str, ...]) -> tuple[str, str]:
+    """(state, words): running | attention | off."""
+    now = utcnow()
+    oldest_ok = None
+    for name in workers:
+        hb = db.get(AgentHeartbeat, name)
+        if hb is None or hb.last_ok_at is None:
+            return "off", "not running"
+        ok_at = _aware(hb.last_ok_at)
+        if hb.last_error_at and _aware(hb.last_error_at) > ok_at:
+            return "attention", "needs attention"
+        if now - ok_at > STALE_HEARTBEAT:
+            return "attention", f"last checked {_ago(now - ok_at)} ago"
+        oldest_ok = ok_at if oldest_ok is None else min(oldest_ok, ok_at)
+    return "running", f"running · checked {_ago(now - oldest_ok)} ago"
+
+
+def _ago(delta: timedelta) -> str:
+    secs = int(delta.total_seconds())
+    if secs < 90:
+        return f"{max(secs, 1)} s"
+    if secs < 5400:
+        return f"{secs // 60} min"
+    if secs < 172800:
+        return f"{secs // 3600} h"
+    return f"{secs // 86400} days"
+
+
+# --- Data for the page ------------------------------------------------------------------
+def month_start() -> datetime:
+    return utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def waiting_items(db: Session) -> list[dict]:
+    items = []
+    for a in db.scalars(select(RefundApproval).where(RefundApproval.status == "pending")
+                        .order_by(RefundApproval.created_at)):
+        items.append({"what": f"{_money(a.amount)} refund on {a.order_id}", "agent": AGENTS[0],
+                      "href": f"/dashboard/activity/{a.email_id}", "at": a.created_at})
+    for q in db.scalars(select(QuoteApproval).where(QuoteApproval.status == "pending")
+                        .order_by(QuoteApproval.created_at)):
+        lead = db.get(Lead, q.lead_id)
+        who = lead.business_name or lead.contact_name or "a lead"
+        items.append({"what": f"{offer_words(q)} for {who}", "agent": AGENTS[1],
+                      "href": f"/dashboard/leads/{q.lead_id}", "at": q.created_at})
+    return sorted(items, key=lambda i: _aware(i["at"]) or utcnow())
+
+
+def support_month(db: Session) -> dict:
+    since = month_start()
+    emails = list(db.scalars(select(ProcessedEmail).where(ProcessedEmail.created_at >= since)
+                             .order_by(ProcessedEmail.created_at.desc(), ProcessedEmail.id.desc())))
+    refunds = db.scalar(select(func.count()).select_from(RefundApproval).where(
+        RefundApproval.status == "approved", RefundApproval.decided_at >= since)) or 0
+    recent = [e for e in emails if e.outcome != "skipped"][:5]
+    return {
+        "numbers": [(str(len(emails)), "emails handled"),
+                    (str(sum(1 for e in emails if e.outcome in AUTOMATIC)), "with no one stepping in"),
+                    (str(refunds), "refunds approved by you")],
+        "recent": [(e.subject or "(no subject)", ACTIONS.get(e.outcome, (e.outcome,))[0], _duration(e),
+                    f"/dashboard/activity/{e.id}") for e in recent],
+    }
+
+
+def leads_month(db: Session) -> dict:
+    since = month_start()
+    leads = [lead for lead in db.scalars(select(Lead).where(Lead.created_at >= since)
+                                         .order_by(Lead.created_at.desc(), Lead.id.desc()))
+             if lead.closed_reason != "not_a_lead"]
+    booked = {e.lead_id for e in db.scalars(select(LeadEvent).where(LeadEvent.code == "booked",
+                                                                     LeadEvent.at >= since))}
+    firsts = sorted(lead.first_reply_seconds for lead in leads if lead.first_reply_seconds is not None)
+    median = firsts[len(firsts) // 2] if firsts else None
+    recent = []
+    for lead in leads[:5]:
+        did = STATUS.get(status_key(lead), (lead.status,))[0]
+        if lead.status == "waiting_on_lead" and lead.followups_sent:
+            did = f"Follow-up {lead.followups_sent} sent"
+        recent.append((lead.title, did, short_time(lead.first_reply_seconds) if lead.first_reply_seconds else "",
+                       f"/dashboard/leads/{lead.id}"))
+    return {
+        "numbers": [(str(len(leads)), "new leads"), (str(len(booked)), "calls booked"),
+                    (short_time(median), "typical first reply")],
+        "recent": recent,
+    }
+
+
+HOME_CSS = """
+.agents{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:10px}
+.agents li{display:flex;align-items:center;gap:14px;border:1.5px solid var(--ink);border-radius:14px;background:#fff;padding:14px 18px}
+.agents .n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--cobalt);color:#fff;
+  font:500 12px 'JetBrains Mono',monospace;flex:none}
+.agents .name{flex:1}.agents a{text-decoration:none}
+.state{display:flex;align-items:center;gap:8px;font:12px 'JetBrains Mono',monospace;color:var(--muted);white-space:nowrap}
+.state i{width:9px;height:9px;border-radius:50%;background:#2F9E5B;display:inline-block}
+.state.attention i{background:var(--alert)}.state.off i{background:#b9b9b2}
+.label{margin:38px 0 10px}
+.label.red{color:var(--alert)}
+.waiting{list-style:none;margin:0;padding:0}
+.waiting li{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-top:1px dashed #e3b9b0}
+.waiting li:first-child{border-top:0;padding-top:2px}
+.waiting .pill{background:#fff;font-size:13px;padding:5px 14px}
+.panel{border:1.5px solid var(--ink);border-radius:16px;background:#fff;padding:24px 28px;margin-top:14px}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.nums .v{font-family:'Instrument Serif',Georgia,serif;font-size:46px;line-height:1}
+.recent{list-style:none;padding:0;margin:20px 0 14px;border-top:1px dashed #d2d2cb}
+.recent li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px dashed #d2d2cb}
+.recent a{text-decoration:none;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent .did{color:var(--muted);white-space:nowrap}
+.ask{border:1.5px dashed var(--ink);border-radius:16px;padding:24px 28px;margin-top:38px}
+.ask textarea,.ask input{width:100%;font:15px Inter,system-ui,sans-serif;padding:12px 14px;border:1.5px solid var(--ink);
+  border-radius:12px;background:var(--paper);margin:8px 0 16px}
+.ask textarea{min-height:110px;resize:vertical}
+.ask .row{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.ok{background:#EEF1FD;border:1.5px solid var(--cobalt);border-radius:12px;padding:12px 16px;margin-bottom:16px}
+@media (max-width:900px){.nums{grid-template-columns:1fr 1fr}}
+"""
+
+
+@router.get("")
+def home(request: Request, agent: str = "support", sent: str = "", error: str = "",
+         _=Depends(require_login), db: Session = Depends(get_db)):
+    agent = agent if agent in ("support", "leads") else "support"
+    states = [(a, *agent_status(db, a["workers"])) for a in AGENTS]
+    running = sum(1 for _a, state, _w in states if state == "running")
+    if running == len(AGENTS):
+        headline = f"<em>{running}</em> agents are running."
+    elif running:
+        headline = f"<em>{running}</em> of {len(AGENTS)} agents {'is' if running == 1 else 'are'} running."
+    else:
+        headline = f"<em>{len(AGENTS)}</em> agents, none running right now."
+    rows = "".join(
+        f"<li><span class='n'>{a['n']}</span><a class='name' href='{a['href']}'><b>{escape(a['name'])}</b> "
+        f"<span class='muted'>· {escape(a['does'])}</span></a>"
+        f"<span class='state {state}'><i aria-hidden='true'></i>{escape(words)}</span></li>"
+        for a, state, words in states)
+
+    waiting = waiting_items(db)
+    if waiting:
+        items = "".join(
+            f"<li><span><b>{escape(w['what'])}</b><br><span class='mono muted' style='text-transform:none;letter-spacing:0'>"
+            f"Agent {w['agent']['n']} · {escape(w['agent']['name'])}</span></span>"
+            f"<a class='pill' href='{w['href']}'>Review</a></li>" for w in waiting)
+        waiting_html = (f"<p class='mono label red'>Waiting on you · {len(waiting)}</p>"
+                        f"<div class='card alert'><ul class='waiting'>{items}</ul></div>")
+    else:
+        waiting_html = ("<p class='mono label muted'>Waiting on you · 0</p>"
+                        "<div class='card quiet'><p class='muted' style='margin:0'>Nothing is waiting for you.</p></div>")
+
+    tabs = "".join(
+        f"<a class='pill{' on' if a['key'] == agent else ''}' role='tab' aria-selected='{str(a['key'] == agent).lower()}' "
+        f"href='/dashboard?agent={a['key']}#month'>Agent {a['n']} · {escape(a['name'])}</a>" for a in AGENTS)
+    data = support_month(db) if agent == "support" else leads_month(db)
+    current = AGENTS[0] if agent == "support" else AGENTS[1]
+    nums = "".join(f"<div><div class='v'>{escape(v)}</div><div class='muted'>{escape(label)}</div></div>"
+                   for v, label in data["numbers"])
+    recent = "".join(
+        f"<li><a href='{href}'>{escape(subject)}</a><span class='did'>{escape(did)}"
+        f"{f' <span class=mono>· {escape(t)}</span>' if t else ''}</span></li>"
+        for subject, did, t, href in data["recent"]) or "<li class='muted'>Nothing yet this month.</li>"
+
+    notice = ""
+    if sent:
+        notice = "<p class='ok'>Sent to Srinivas, who will get back to you about it.</p>"
+    elif error:
+        notice = f"<p class='err'>{escape(error)}</p>"
+    body = f"""
+<style>{HOME_CSS}</style>
+<p class='mono muted'>Your agents</p>
+<h1 style='font-size:52px'>{headline}</h1>
+<ul class='agents'>{rows}</ul>
+{waiting_html}
+<p class='mono label muted' id='month'>This month, by agent</p>
+<div class='picker' role='tablist' aria-label='Agents'>{tabs}</div>
+<div class='panel' role='tabpanel'>
+  <div class='nums'>{nums}</div>
+  <ul class='recent'>{recent}</ul>
+  <a class='link' href='{current['href']}'>Open Agent {current['n']}'s dashboard</a>
+</div>
+<form class='ask' method='post' action='/dashboard/request-agent' id='request'>
+  {notice}
+  <div class='row'><div><p style='margin:0;font-weight:600'>Have another job for an agent?</p>
+  <p class='muted' style='margin:2px 0 0'>Describe it in a few lines. It goes straight to Srinivas.</p></div></div>
+  <label class='mono' for='desc' style='display:block;margin-top:18px'>What should it do?</label>
+  <textarea id='desc' name='description' required minlength='20' maxlength='2000'
+    placeholder='For example: chase unpaid wholesale invoices after 14 days and tell me who has not paid.'></textarea>
+  <label class='mono' for='contact'>Best way to reach you (optional)</label>
+  <input id='contact' name='contact' maxlength='200' placeholder='Email or phone'>
+  <button class='pill primary' type='submit'>Request a new agent</button>
+</form>
+"""
+    return HTMLResponse(_page("Home", "home", body))
+
+
+# --- Request a new agent ----------------------------------------------------------------
+def _same_origin(request: Request) -> bool:
+    """Extra CSRF guard on top of the SameSite=Lax session cookie."""
+    origin = request.headers.get("origin") or request.headers.get("referer")
+    if not origin:
+        return True
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+    return urlparse(origin).netloc == host
+
+
+@router.post("/request-agent")
+async def request_agent(request: Request, background: BackgroundTasks, _=Depends(require_login),
+                        db: Session = Depends(get_db)):
+    if not _same_origin(request):
+        raise HTTPException(status_code=403)
+    form = parse_qs((await request.body()).decode("utf-8", "replace"))
+    description = (form.get("description") or [""])[0].strip()
+    contact = (form.get("contact") or [""])[0].strip()[:200]
+    if not 20 <= len(description) <= 2000:
+        return RedirectResponse("/dashboard?error=Please+describe+the+job+in+20+to+2000+characters.#request",
+                                status_code=303)
+    hour_ago = utcnow() - timedelta(hours=1)
+    recent = db.scalar(select(func.count()).select_from(AgentRequest).where(AgentRequest.created_at >= hour_ago)) or 0
+    if recent >= MAX_REQUESTS_PER_HOUR:
+        return RedirectResponse("/dashboard?error=Too+many+requests+this+hour.+Please+try+again+later.#request",
+                                status_code=303)
+    req = AgentRequest(description=description, contact=contact, created_at=utcnow())
+    db.add(req)
+    db.commit()
+    job = Job(key=f"notify_request:{req.id}", kind="notify_request", ref_id=req.id, due_at=utcnow(),
+              status="pending", created_at=utcnow())
+    db.add(job)
+    db.commit()
+    background.add_task(_deliver_now, job.id)
+    return RedirectResponse("/dashboard?sent=1#request", status_code=303)
+
+
+def _deliver_now(job_id: int) -> None:
+    db = session()
+    try:
+        run_one(db, job_id, None, None, get_settings())
+    except Exception:
+        logger.exception("could not deliver agent request job %s", job_id)
+    finally:
+        db.close()
+
+
+def request_channels(s: Settings) -> list[tuple[str, callable]]:
+    """Where a request goes. Replaced in tests."""
+    channels = []
+    if s.slack_bot_token and (s.slack_requests_channel_id or s.slack_channel_id):
+        from app.integrations.slack import SlackNotifier
+
+        slack = SlackNotifier(s, channel=s.slack_requests_channel_id or s.slack_channel_id)
+        channels.append(("slack", lambda subject, text: slack.post_escalation(f"*{subject}*\n{text}")))
+    if s.owner_notify_email and s.google_refresh_token:
+        from app.integrations.google import GmailInbox
+
+        gmail = GmailInbox(s)
+        channels.append(("email", lambda subject, text: gmail.send_new(s.owner_notify_email, subject, text)))
+    return channels
+
+
+def notify_request(db: Session, job: Job, s: Settings) -> None:
+    req = db.get(AgentRequest, job.ref_id)
+    if req is None or req.notified_at:
+        return
+    channels = request_channels(s)
+    if not channels:
+        raise RuntimeError("no channel configured (set SLACK_BOT_TOKEN or OWNER_NOTIFY_EMAIL)")
+    subject = f"New agent request from {s.store_name}"
+    text = (f"{slack_escape(req.description)}\n\nReach them at: {slack_escape(req.contact) or 'not given'}\n"
+            f"Sent from the client dashboard at {req.created_at:%Y-%m-%d %H:%M} UTC.")
+    sent, errors = [], []
+    for name, send in channels:
+        try:
+            send(subject, text)
+            sent.append(name)
+        except Exception as e:  # one channel down is fine if another works
+            logger.exception("agent request via %s failed", name)
+            errors.append(f"{name}: {type(e).__name__}")
+    if not sent:
+        raise RuntimeError("; ".join(errors))
+    req.notified_at, req.channels = utcnow(), ",".join(sent)
+    db.commit()
+
+
+EXTRA_HANDLERS["notify_request"] = notify_request
+

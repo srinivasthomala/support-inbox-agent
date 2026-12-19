@@ -1,8 +1,9 @@
-"""Read-only client dashboard: what the agent did, built from its own records.
+"""Agent 1's dashboard (support inbox), plus the login and layout shared by
+every page under /dashboard (the client home and Agent 2's pages too).
 
-Three pages under /dashboard, all behind one admin password (DASHBOARD_PASSWORD):
+Agent 1's pages, all behind one admin password (DASHBOARD_PASSWORD):
 
-- Overview: emails handled, the share handled with no person involved, refunds
+- Overview (/dashboard/support): emails handled, the share handled with no person involved, refunds
   waiting for approval, escalations and the average time to handle.
 - Activity: every email with the action the agent chose; each one opens the
   steps it took (model and tool calls) written in plain words.
@@ -333,7 +334,7 @@ def _money(x: float) -> str:
 
 
 # --- Pages ------------------------------------------------------------------------
-@router.get("")
+@router.get("/support")
 def overview(request: Request, range: str = "7d", _=Depends(require_login), db: Session = Depends(get_db)):
     period = range if range in PERIODS else "7d"
     s = summarize(db, period)
@@ -341,7 +342,7 @@ def overview(request: Request, range: str = "7d", _=Depends(require_login), db: 
     share = f"{s.automatic_share:.0%}" if s.automatic_share is not None else "n/a"
 
     picker = "".join(
-        f"<a class='pill small{' on' if key == period else ''}' href='/dashboard?range={key}'>{escape(name)}</a>"
+        f"<a class='pill small{' on' if key == period else ''}' href='/dashboard/support?range={key}'>{escape(name)}</a>"
         for key, (_, name, _) in PERIODS.items()
     )
     order = ["replied", "skipped", "approval_requested", "escalated", "failed"]
@@ -403,7 +404,7 @@ def overview(request: Request, range: str = "7d", _=Depends(require_login), db: 
 </section>
 <section class='card figures'>{figures}</section>
 """
-    return HTMLResponse(_page("Overview", "overview", body))
+    return HTMLResponse(_page("Support inbox", "overview", body))
 
 
 @router.get("/activity")
@@ -655,24 +656,50 @@ footer{margin-top:48px;padding-top:18px;border-top:1.5px solid var(--ink);displa
 def _head(title: str) -> str:
     return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
-            f"<meta name='robots' content='noindex,nofollow'><title>{escape(title)} · Brewline support</title>"
+            f"<meta name='robots' content='noindex,nofollow'><title>{escape(title)} · Brewline agents</title>"
             f"<link rel='preconnect' href='https://fonts.googleapis.com'>"
             f"<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>"
-            f"<link rel='stylesheet' href='{_FONTS}'><style>{_CSS}</style></head>")
+            f"<link rel='stylesheet' href='{_FONTS}'><style>{_CSS}{EXTRA_CSS}</style></head>")
+
+
+# page key: (section, label, href). Sections: home, support (Agent 1), leads (Agent 2).
+NAV = {
+    "home": ("home", "Home", "/dashboard"),
+    "overview": ("support", "Overview", "/dashboard/support"),
+    "activity": ("support", "Activity", "/dashboard/activity"),
+    "approvals": ("support", "Approvals", "/dashboard/approvals"),
+    "leads-overview": ("leads", "Overview", "/dashboard/leads"),
+    "leads-list": ("leads", "Leads", "/dashboard/leads/list"),
+    "leads-approvals": ("leads", "Approvals", "/dashboard/leads/approvals"),
+}
+SECTIONS = (("home", "Home", "/dashboard"), ("support", "Agent 1 · Support inbox", "/dashboard/support"),
+            ("leads", "Agent 2 · Lead follow-up", "/dashboard/leads"))
+
+EXTRA_CSS = """
+.sub{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-22px 0 36px}
+.sub .mono{margin-right:6px}
+"""
 
 
 def _page(title: str, active: str, body: str) -> str:
+    section = NAV.get(active, ("home",))[0]
     tabs = "".join(
-        f"<a class='pill{' on' if key == active else ''}' href='{href}'>{label}</a>"
-        for key, label, href in (("overview", "Overview", "/dashboard"), ("activity", "Activity", "/dashboard/activity"),
-                                 ("approvals", "Approvals", "/dashboard/approvals")))
+        f"<a class='pill{' on' if key == section else ''}' href='{href}'>{escape(label)}</a>"
+        for key, label, href in SECTIONS)
+    sub = ""
+    if section != "home":
+        agent = "Agent 1 · Support inbox" if section == "support" else "Agent 2 · Lead follow-up"
+        links = "".join(
+            f"<a class='pill small{' on' if key == active else ''}' href='{href}'>{escape(label)}</a>"
+            for key, (sec, label, href) in NAV.items() if sec == section)
+        sub = f"<nav class='sub'><span class='mono muted'>{escape(agent)}</span>{links}</nav>"
     return (f"{_head(title)}<body><div class='wrap'>"
             f"<header class='top'><div class='brand'><b>Brewline Coffee Co.</b>"
-            f"<span class='mono muted'>Support inbox agent</span></div>"
+            f"<span class='mono muted'>Your agents</span></div>"
             f"<nav class='tabs'>{tabs}<form method='post' action='/dashboard/logout' style='margin:0'>"
-            f"<button class='pill ghost small'>Sign out</button></form></nav></header>"
+            f"<button class='pill ghost small'>Sign out</button></form></nav></header>{sub}"
             f"<main>{body}</main>"
-            f"<footer class='mono muted'><span>Read-only · from the agent's own records</span>"
+            f"<footer class='mono muted'><span>Read-only · from the agents' own records</span>"
             f"<span>Times in UTC</span></footer></div></body></html>")
 
 
