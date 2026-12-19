@@ -1,4 +1,4 @@
-"""FastAPI app: runs the Gmail poller and receives Slack button clicks."""
+"""FastAPI app: runs the Gmail poller, receives Slack button clicks and serves the client dashboard."""
 from __future__ import annotations
 
 import json
@@ -16,7 +16,7 @@ from app.approvals import decide
 from app.config import get_settings
 from app.db import init_db, session
 from app.integrations.base import Services
-from app import pages
+from app import dashboard, pages
 from app.pipeline import process_inbox
 from app.store import seed
 
@@ -84,6 +84,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Support Inbox Agent", lifespan=lifespan)
 app.include_router(pages.router)
+app.include_router(dashboard.router)
+app.add_exception_handler(dashboard._LoginRequired, dashboard.login_redirect)
 
 
 @app.get("/health")
