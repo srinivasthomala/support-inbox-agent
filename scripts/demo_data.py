@@ -47,7 +47,9 @@ from app.leads import approvals as lead_approvals  # noqa: E402
 from app.leads import rules  # noqa: E402
 from app.leads.booking import handle_booking  # noqa: E402
 from app.leads.catalog import quote  # noqa: E402
-from app.leads.models import QuoteApproval  # noqa: E402
+from sqlalchemy import select  # noqa: E402
+
+from app.leads.models import Job, QuoteApproval  # noqa: E402
 from app.leads.pipeline import process_lead_email  # noqa: E402
 from app.leads.scheduler import run_due_jobs  # noqa: E402
 from app.leads.services import fake_lead_services  # noqa: E402
@@ -118,10 +120,21 @@ def email(sender, name, subject, body, thread=None, to=ALIAS, headers=None):
 
 
 def at(day, hh, mm=0):
-    clock.freeze(datetime(2026, 12, day, hh, mm, tzinfo=timezone.utc))
+    """Move the clock to the next event, running each job the scheduler owes on the way
+    at its own due time (plus one 30-second poll), as the real scheduler would."""
+    target = datetime(2026, 12, day, hh, mm, tzinfo=timezone.utc)
     db = session()
     try:
-        run_due_jobs(db, leads, claude, s)  # anything the scheduler owes by now
+        for _ in range(200):  # a job that keeps failing must not loop forever
+            due = db.scalar(select(Job.due_at).where(Job.status == "pending").order_by(Job.due_at).limit(1))
+            if due is None:
+                break
+            due = due if due.tzinfo else due.replace(tzinfo=timezone.utc)
+            if due > target:
+                break
+            clock.freeze(max(due + timedelta(seconds=30), clock.now()))
+            run_due_jobs(db, leads, claude, s)
+        clock.freeze(target)
     finally:
         db.close()
 
