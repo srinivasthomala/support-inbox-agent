@@ -242,7 +242,8 @@ def plain_steps(trace: list[dict]) -> list[dict]:
         elif name == "request_refund_approval":
             amount = inp.get("amount")
             amount_text = f"${amount:.2f}" if isinstance(amount, (int, float)) else "a"
-            text = f"Asked a person to approve a {amount_text} refund on {inp.get('order_id', 'the order')} and sent the customer a holding reply"
+            text = (f"Asked a person to approve a {amount_text} refund on {inp.get('order_id', 'the order')}: "
+                    "posted Approve and Reject buttons to Slack and sent the customer a holding reply")
             detail = inp.get("holding_reply")
         elif name == "escalate_to_human":
             text, detail = "Handed the email to a person in Slack", inp.get("summary")
@@ -257,6 +258,38 @@ def plain_steps(trace: list[dict]) -> list[dict]:
             detail = t.get("error")
         steps.append({"kind": "tool", "text": text, "detail": detail, "ok": t.get("ok", True), "ms": t.get("ms")})
     return steps
+
+
+def _after(start: datetime | None, end: datetime | None) -> str:
+    start, end = _aware(start), _aware(end)
+    if not start or not end:
+        return ""
+    mins = max(0, int((end - start).total_seconds() // 60))
+    if mins < 1:
+        return "under a minute after the agent asked"
+    if mins < 120:
+        return f"{mins} min after the agent asked"
+    return f"{mins // 60} h after the agent asked"
+
+
+def _who(name: str | None) -> str:
+    return f"@{name}" if name else "a team member"
+
+
+def person_step(a: RefundApproval) -> dict:
+    """The human decision on a refund, shown as its own step so it is never
+    mistaken for something the agent did."""
+    if a.status == "approved":
+        text = (f"A person clicked Approve in Slack ({_who(a.decided_by)}). The refund was applied "
+                "and the customer was emailed.")
+    elif a.status == "rejected":
+        text = f"A person clicked Reject in Slack ({_who(a.decided_by)}). No refund, no email to the customer."
+    elif a.status == "pending":
+        text = "Waiting for a person to click Approve or Reject in Slack. Nothing is refunded until then."
+    else:
+        text = "No one decided before the demo was reset, so nothing was refunded."
+    return {"kind": "person", "text": text, "ok": True, "ms": None,
+            "note": _after(a.created_at, a.decided_at) if a.decided_at else None}
 
 
 def approvals_by_status(db: Session) -> dict[str, list[tuple[RefundApproval, ProcessedEmail | None]]]:
@@ -421,27 +454,38 @@ def activity_detail(email_id: int, request: Request, _=Depends(require_login), d
     except ValueError:
         trace = []
     steps = plain_steps(trace)
+    approval = db.scalar(select(RefundApproval).where(RefundApproval.email_id == e.id))
+    if approval:
+        steps.append(person_step(approval))
     if steps:
         items = ""
         for i, st in enumerate(steps, 1):
             meta = " · ".join(x for x in (_ms(st["ms"]) if st.get("ms") is not None else None,
                                           st.get("note")) if x)
             detail = f"<blockquote>{escape(st['detail'])}</blockquote>" if st.get("detail") else ""
+            tag = "<span class='who mono'>Person</span>" if st["kind"] == "person" else ""
             items += (f"<li class='step {st['kind']}{'' if st['ok'] else ' blocked'}'>"
-                      f"<span class='num mono'>{i:02d}</span><div><p>{escape(st['text'])}</p>{detail}</div>"
+                      f"<span class='num mono'>{i:02d}</span><div>{tag}<p>{escape(st['text'])}</p>{detail}</div>"
                       f"<span class='meta muted'>{escape(meta)}</span></li>")
         timeline = f"<ol class='steps'>{items}</ol>"
     else:
         timeline = (f"<p>{escape(e.summary or 'No steps recorded.')}</p>"
                     "<p class='muted'>This email was filtered out before the AI model was called, so it cost nothing.</p>")
-    approval = db.scalar(select(RefundApproval).where(RefundApproval.email_id == e.id))
     approval_html = ""
     if approval:
-        decided = (f"{escape(approval.status.capitalize())} by {escape(approval.decided_by or 'unknown')} "
-                   f"on {_when(approval.decided_at, True)}") if approval.decided_at else "Waiting for a decision"
+        if approval.status in ("approved", "rejected") and approval.decided_at:
+            verb = "Approve" if approval.status == "approved" else "Reject"
+            decided = (f"<b>{escape(approval.status.capitalize())} by a person.</b> {escape(_who(approval.decided_by))} "
+                       f"clicked {verb} in Slack on {_when(approval.decided_at, True)} UTC, "
+                       f"{escape(_after(approval.created_at, approval.decided_at))}.")
+        elif approval.status == "pending":
+            decided = "<b>Waiting for a person.</b> The Approve and Reject buttons are in Slack."
+        else:
+            decided = "<b>Not decided.</b> The request expired when the demo was reset."
         approval_html = (f"<div class='card tint'><h2>Refund approval</h2><p><b>{_money(approval.amount)}</b> on "
                          f"{escape(approval.order_id)}</p><p>{decided}</p>"
-                         f"<p class='muted'>{escape(approval.reason)}</p></div>")
+                         f"<p class='muted'>The agent can only ask. Only a person can approve a refund.</p>"
+                         f"<p class='muted'>Agent's reason: {escape(approval.reason)}</p></div>")
     facts = [("Received", _when(e.created_at, True) + " UTC"), ("From", e.sender),
              ("Category", CATEGORIES.get(e.category or "", e.category or "")), ("Order", e.order_id or "none"),
              ("Time to handle", _duration(e)), ("Model calls", str(e.steps)),
@@ -479,11 +523,11 @@ def approvals(request: Request, _=Depends(require_login), db: Session = Depends(
             trs = "".join(
                 f"<tr><td class='mono-cell'>{escape(a.order_id)}</td><td class='right'><b>{_money(a.amount)}</b></td>"
                 f"<td>{escape(a.reason)}</td><td class='mono-cell'>{_when(a.created_at)}</td>"
-                f"<td>{escape(a.decided_by or '')}</td><td class='mono-cell'>{_when(a.decided_at)}</td>"
+                f"<td>{escape(_who(a.decided_by) if a.decided_at else '')}</td><td class='mono-cell'>{_when(a.decided_at)}</td>"
                 f"<td class='right'>{f'<a class=link href=/dashboard/activity/{e.id}>Email</a>' if e else ''}</td></tr>"
                 for a, e in rows)
             table = (f"<table><thead><tr><th>Order</th><th class='right'>Amount</th><th>Reason</th><th>Asked (UTC)</th>"
-                     f"<th>Decided by</th><th>Decided (UTC)</th><th></th></tr></thead><tbody>{trs}</tbody></table>")
+                     f"<th>Decided in Slack by</th><th>Decided (UTC)</th><th></th></tr></thead><tbody>{trs}</tbody></table>")
         else:
             table = "<p class='muted pad'>None.</p>"
         sections += (f"<section class='card flush'><h2 class='pad-h'>{escape(title)} "
@@ -594,6 +638,11 @@ td a{text-decoration:none;font-weight:500}
 .step.tool .num{background:var(--cobalt);color:#fff}
 .step.model p{color:var(--muted)}
 .step.blocked .num{background:var(--ink);color:#fff}
+.step.person{background:#F4F6FE;margin:6px -14px 0;padding:14px;border:1.5px solid var(--ink);border-radius:12px}
+.step.person .num{background:#fff;border-style:dashed}
+.step.person p{font-weight:500}
+.who{display:inline-block;font-size:11px;border:1.5px solid var(--ink);border-radius:999px;padding:1px 9px;
+  margin-bottom:6px;background:#fff}
 blockquote{margin:10px 0 0;padding:12px 16px;border-left:3px solid var(--cobalt);background:var(--paper);
   white-space:pre-wrap;font-size:14px;border-radius:0 10px 10px 0}
 .facts{margin:0;display:grid;gap:12px}.facts div{display:grid;grid-template-columns:120px 1fr;gap:12px}

@@ -188,8 +188,10 @@ def test_email_steps_in_plain_words(client):
     assert "Looked up order BRW-1038" in html
     assert "Read the store policy on returns and refunds" in html
     assert "Asked a person to approve a $28.00 refund on BRW-1038" in html
+    assert "posted Approve and Reject buttons to Slack" in html
+    assert "Waiting for a person to click Approve or Reject in Slack" in html
     assert "Hi Leo, a team member is reviewing your refund." in html
-    assert "Waiting for a decision" in html
+    assert "Waiting for a person." in html
 
 
 def test_blocked_tool_call_is_explained():
@@ -210,7 +212,7 @@ def test_approvals_page(client):
     html = client.get("/dashboard/approvals").text
     assert "$17.50 refunded" in html
     assert "Waiting for a decision" in html and "BRW-1038" in html
-    assert "store.owner" in html and "Wrong grind" in html
+    assert "@store.owner" in html and "Wrong grind" in html
 
 
 def test_dashboard_never_writes(client):
@@ -231,3 +233,16 @@ def test_dashboard_never_writes(client):
         db.close()
     assert before == after
 
+
+
+def test_human_decision_is_its_own_step(client):
+    """An approved refund must read as a person's click, never as the agent's doing."""
+    _login(client)
+    db = session()
+    try:
+        email_id = db.query(ProcessedEmail).filter_by(message_id="m5").one().id
+    finally:
+        db.close()
+    html = client.get(f"/dashboard/activity/{email_id}").text
+    assert "A person clicked Approve in Slack (@store.owner)" in html
+    assert "Approved by a person." in html and "Only a person can approve a refund" in html
