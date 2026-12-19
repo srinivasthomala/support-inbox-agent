@@ -56,6 +56,8 @@ A read-only dashboard at `/dashboard` shows the store owner what the agent did, 
 | --- | --- |
 | ![Dashboard overview](docs/dashboard-overview.png) | ![The steps the agent took on a refund email](docs/dashboard-email-steps.png) |
 
+For a client-level view across several agents, `GET /dashboard/api/summary?range=30d` returns the same numbers as JSON (counts only, no email content), behind `DASHBOARD_API_KEY`.
+
 It is off until `DASHBOARD_PASSWORD` is set, and every page needs that password (a signed, HttpOnly session cookie; repeated wrong guesses are locked out). Screenshots come from a copy of the live agent's records with personal addresses swapped for the demo ones:
 
 ```bash
@@ -65,7 +67,7 @@ DATABASE_URL=sqlite:///./dashboard_demo.db DASHBOARD_PASSWORD=<your password> ve
 
 ## Tests
 
-39 tests drive the whole pipeline with fake Gmail, Sheets, Slack and a scripted fake Claude client, at no API cost:
+43 tests drive the whole pipeline with fake Gmail, Sheets, Slack and a scripted fake Claude client, at no API cost:
 
 ```bash
 python -m venv venv && venv/Scripts/pip install -r requirements-dev.txt

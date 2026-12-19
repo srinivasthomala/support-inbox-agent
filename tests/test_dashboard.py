@@ -11,6 +11,7 @@ from app.config import Settings
 from app.db import ProcessedEmail, RefundApproval, session, utcnow
 
 PASSWORD = "correct horse battery staple"
+API_KEY = "test-api-key-123"
 
 REFUND_TRACE = [
     {"type": "model", "step": 1, "stop_reason": "tool_use", "input_tokens": 2000, "output_tokens": 100, "ms": 2400},
@@ -24,16 +25,17 @@ REFUND_TRACE = [
 ]
 
 
-def _settings(tmp_path, password=PASSWORD):
-    return Settings(dashboard_password=password, database_url=f"sqlite:///{tmp_path}/t.db", _env_file=None)
+def _settings(tmp_path, password=PASSWORD, api_key=API_KEY):
+    return Settings(dashboard_password=password, dashboard_api_key=api_key,
+                    database_url=f"sqlite:///{tmp_path}/t.db", _env_file=None)
 
 
 @pytest.fixture
 def make_client(monkeypatch, tmp_path):
     import app.db as dbmod
 
-    def build(password=PASSWORD):
-        s = _settings(tmp_path, password)
+    def build(password=PASSWORD, api_key=API_KEY):
+        s = _settings(tmp_path, password, api_key)
         for mod in (main, dbmod, dash):
             monkeypatch.setattr(mod, "get_settings", lambda: s)
         monkeypatch.setattr(dbmod, "_engine", None)
@@ -79,7 +81,7 @@ def _populate():
                            reply_if_approved="Done.", status="pending"),
             RefundApproval(email_id=old.id, order_id="BRW-0999", amount=17.5, reason="Wrong grind",
                            reply_if_approved="Done.", status="approved", decided_by="store.owner",
-                           decided_at=utcnow() - timedelta(days=39)),
+                           created_at=utcnow() - timedelta(days=40), decided_at=utcnow() - timedelta(days=39)),
         ])
         db.commit()
     finally:
@@ -230,3 +232,40 @@ def test_dashboard_never_writes(client):
     finally:
         db.close()
     assert before == after
+
+
+# --- JSON summary for a client-level view --------------------------------------------------
+def _api(c, key=API_KEY, query=""):
+    return c.get(f"/dashboard/api/summary{query}", headers={"Authorization": f"Bearer {key}"} if key else {})
+
+
+def test_api_is_off_without_a_key(make_client):
+    with make_client(api_key="") as c:
+        assert _api(c).status_code == 404
+
+
+def test_api_needs_the_key(client):
+    assert _api(client, key=None).status_code == 401
+    assert _api(client, key="wrong").status_code == 401
+    _login(client)  # a dashboard session is not enough
+    assert _api(client, key=None).status_code == 401
+
+
+def test_api_summary_numbers(client):
+    r = _api(client, query="?range=7d")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["emails_handled"] == 4 and d["escalated"] == 1
+    assert d["by_action"] == {"replied": 1, "approval_requested": 1, "escalated": 1, "skipped": 1, "failed": 0}
+    assert d["customers_answered"] == 2 and d["handled_automatically_share"] == 0.5
+    assert d["waiting_on_you"] == {"refund_approvals": 1}
+    assert d["average_seconds_to_handle"] == 10.0
+    assert d["refunds"]["pending"] == {"count": 1, "amount": 28.0}
+    assert d["refunds"]["approved"] == {"count": 0, "amount": 0}  # the approved one is 40 days old
+    assert _api(client, query="?range=all").json()["refunds"]["approved"] == {"count": 1, "amount": 17.5}
+
+
+def test_api_shares_counts_only(client):
+    body = _api(client, query="?range=all").text
+    for private in ("Where is my order?", "lawyer", "@example.com", "Dripper arrived cracked"):
+        assert private not in body

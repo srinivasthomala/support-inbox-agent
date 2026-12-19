@@ -304,6 +304,46 @@ def _money(x: float) -> str:
     return f"${x:,.2f}"
 
 
+# --- API ---------------------------------------------------------------------------
+@router.get("/api/summary")
+def api_summary(request: Request, range: str = "30d", db: Session = Depends(get_db)):
+    """The agent's numbers for one period, for a client-level view that rolls up
+    several agents. Counts only: no subjects, addresses or email text."""
+    key = get_settings().dashboard_api_key
+    if not key:
+        raise HTTPException(status_code=404)
+    given = request.headers.get("authorization", "")
+    if not (given.startswith("Bearer ") and hmac.compare_digest(given[7:].encode(), key.encode())):
+        raise HTTPException(status_code=401, detail="invalid key")
+    period = range if range in PERIODS else "30d"
+    s = summarize(db, period)
+    groups = approvals_by_status(db)
+    since = _since(period)
+
+    def in_period(a: RefundApproval) -> bool:
+        return since is None or (_aware(a.created_at) or utcnow()) >= since
+
+    refunds = {status: [a for a, _e in rows if in_period(a)] for status, rows in groups.items()}
+    return {
+        "agent": "support_inbox",
+        "store": get_settings().store_name,
+        "period": period,
+        "since": since.isoformat() if since else None,
+        "generated_at": utcnow().isoformat(),
+        "emails_handled": s.total,
+        "by_action": {k: s.by_action.get(k, 0) for k in ("replied", "approval_requested", "escalated", "skipped", "failed")},
+        # Emails where the customer got an answer from the agent: direct replies plus the
+        # holding reply sent with every refund request.
+        "customers_answered": s.by_action.get("replied", 0) + s.by_action.get("approval_requested", 0),
+        "handled_automatically_share": round(s.automatic_share, 4) if s.automatic_share is not None else None,
+        "escalated": s.escalated,
+        "waiting_on_you": {"refund_approvals": s.pending_approvals},
+        "average_seconds_to_handle": round(s.avg_seconds, 1) if s.avg_seconds is not None else None,
+        "refunds": {status: {"count": len(rows), "amount": round(sum(a.amount for a in rows), 2)}
+                    for status, rows in refunds.items()},
+    }
+
+
 # --- Pages ------------------------------------------------------------------------
 @router.get("")
 def overview(request: Request, range: str = "7d", _=Depends(require_login), db: Session = Depends(get_db)):
@@ -339,7 +379,7 @@ def overview(request: Request, range: str = "7d", _=Depends(require_login), db: 
         waiting = "".join(
             f"<li><b>{_money(a.amount)}</b> on {escape(a.order_id)} <span class='muted'>· asked {_when(a.created_at)}</span></li>"
             for a, _e in groups["pending"][:5])
-        waiting = f"<ul class='plain'>{waiting}</ul><a class='link' href='/dashboard/approvals'>Open approvals</a>"
+        waiting = f"<ul class='plain'>{waiting}</ul><a class='pill primary' href='/dashboard/approvals'>Review approvals</a>"
     else:
         waiting = "<p class='muted'>Nothing is waiting for you.</p>"
 
@@ -350,8 +390,9 @@ def overview(request: Request, range: str = "7d", _=Depends(require_login), db: 
         ("Escalated to a person", str(s.escalated), label.lower()),
         ("Average time to handle", _secs(s.avg_seconds), "emails the agent read"),
     ]
+    hot = {"Waiting for approval": s.pending_approvals > 0}  # red only for what needs action now
     figures = "".join(
-        f"<div class='fig'><span class='mono'>{escape(k)}</span><span class='val'>{escape(v)}</span>"
+        f"<div class='fig{' hot' if hot.get(k) else ''}'><span class='mono'>{escape(k)}</span><span class='val'>{escape(v)}</span>"
         f"<span class='muted small-text'>{escape(note)}</span></div>" for k, v, note in rows)
 
     body = f"""
@@ -367,7 +408,7 @@ def overview(request: Request, range: str = "7d", _=Depends(require_login), db: 
     {bar}
     <a class='link' href='/dashboard/activity'>See every email</a>
   </div>
-  <div class='card tint'>
+  <div class='card {"alert" if groups["pending"] else "quiet"}'>
     <h2>Waiting on you</h2>
     {waiting}
   </div>
@@ -504,7 +545,7 @@ _FONTS = ("https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&fa
           "&family=JetBrains+Mono:wght@400;500&display=swap")
 
 _CSS = """
-:root{--paper:#FAFAF7;--ink:#111317;--cobalt:#2546D9;--muted:#5d6068;--soft:#EFEFEA;--card:#FFFFFF}
+:root{--paper:#FAFAF7;--ink:#111317;--cobalt:#2546D9;--alert:#B4321F;--alert-soft:#FBEFEC;--muted:#5d6068;--soft:#EFEFEA;--card:#FFFFFF}
 *{box-sizing:border-box}
 html{color-scheme:light}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif}
@@ -523,18 +564,24 @@ h2{font-size:28px;line-height:1.1;margin-bottom:16px}
 .brand{display:flex;align-items:baseline;gap:12px}
 .brand b{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:26px}
 .tabs{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.pill{display:inline-block;border:1.5px solid var(--ink);border-radius:999px;padding:9px 18px;background:var(--card);
-  color:var(--ink);text-decoration:none;font-weight:500;box-shadow:4px 4px 0 var(--ink);transition:transform .08s,box-shadow .08s;
+.pill{display:inline-block;border:1.5px solid var(--ink);border-radius:999px;padding:8px 18px;background:transparent;
+  color:var(--ink);text-decoration:none;transition:transform .08s,box-shadow .08s,background .08s;
   font:500 14px Inter,system-ui,sans-serif;cursor:pointer}
-.pill:hover{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink)}
-.pill.on{background:var(--cobalt);color:#fff}
-.pill.small{padding:6px 14px;font-size:13px;box-shadow:3px 3px 0 var(--ink)}
-.pill.ghost{box-shadow:none;background:transparent}
+.pill:hover{background:var(--soft)}
+.pill.on{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
+.pill.small{padding:5px 14px;font-size:13px}
+.pill.ghost{border-color:transparent}.pill.ghost:hover{border-color:var(--ink);background:transparent}
+.pill.primary{background:var(--cobalt);color:#fff;border-color:var(--ink);box-shadow:4px 4px 0 var(--ink)}
+.pill.primary:hover{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink);background:var(--cobalt)}
 .intro{margin-bottom:36px}
 .lead{font-size:18px;max-width:60ch;margin:0 0 22px}
 .picker{display:flex;gap:12px;flex-wrap:wrap}
 .card{border:1.5px solid var(--ink);border-radius:16px;background:var(--card);padding:26px 28px;margin-bottom:24px}
 .card.tint{background:#EEF1FD}
+.card.quiet{background:transparent;border-style:dashed}
+.card.alert{border-color:var(--alert);box-shadow:inset 6px 0 0 var(--alert);background:var(--alert-soft)}
+.card.alert h2{color:var(--alert)}
+.fig.hot .val{color:var(--alert)}
 .card.flush{padding:22px 0 6px;overflow-x:auto}
 .pad{padding:0 28px}.pad-h{padding:0 28px}
 .grid-2{display:grid;grid-template-columns:1.5fr 1fr;gap:24px;align-items:start}
@@ -545,7 +592,8 @@ h2{font-size:28px;line-height:1.1;margin-bottom:16px}
 .seg{display:block;height:100%;border-right:1.5px solid var(--ink)}.seg:last-child{border-right:0}
 .a-replied{background:var(--cobalt);color:#fff}
 .a-approval{background:#9fb0f0}
-.a-escalated{background:var(--ink);color:#fff}
+.a-escalated{background:var(--alert);color:#fff}
+.badge.a-escalated{border-color:var(--alert)}
 .a-ignored{background:repeating-linear-gradient(135deg,#fff 0 5px,#d9d9d3 5px 7px)}
 .legend{list-style:none;padding:0;margin:0 0 20px;display:grid;grid-template-columns:1fr 1fr;gap:8px 20px}
 .legend li{display:flex;align-items:center;gap:10px}.legend b{margin-left:auto;font-family:'JetBrains Mono',monospace;font-weight:500}
@@ -632,4 +680,4 @@ def _login_html(error: str) -> str:
             f"<form method='post' action='/dashboard/login' class='card'>{err}"
             f"<label class='mono' for='pw'>Password</label>"
             f"<input id='pw' type='password' name='password' autocomplete='current-password' required autofocus>"
-            f"<button class='pill on' type='submit'>Sign in</button></form></div></div></body></html>")
+            f"<button class='pill primary' type='submit'>Sign in</button></form></div></div></body></html>")
