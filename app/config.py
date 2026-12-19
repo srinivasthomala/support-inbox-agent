@@ -44,9 +44,6 @@ class Settings(BaseSettings):
 
     # Read-only client dashboard at /dashboard. Off (404) until a password is set.
     dashboard_password: str = ""
-    # Key for GET /dashboard/api/summary (a client-level view reads each agent's
-    # numbers from it). Off (404) until set. Send as "Authorization: Bearer <key>".
-    dashboard_api_key: str = ""
 
     # Turn the Gmail poller on (off in tests and local dev unless configured).
     poller_enabled: bool = False

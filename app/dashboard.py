@@ -304,46 +304,6 @@ def _money(x: float) -> str:
     return f"${x:,.2f}"
 
 
-# --- API ---------------------------------------------------------------------------
-@router.get("/api/summary")
-def api_summary(request: Request, range: str = "30d", db: Session = Depends(get_db)):
-    """The agent's numbers for one period, for a client-level view that rolls up
-    several agents. Counts only: no subjects, addresses or email text."""
-    key = get_settings().dashboard_api_key
-    if not key:
-        raise HTTPException(status_code=404)
-    given = request.headers.get("authorization", "")
-    if not (given.startswith("Bearer ") and hmac.compare_digest(given[7:].encode(), key.encode())):
-        raise HTTPException(status_code=401, detail="invalid key")
-    period = range if range in PERIODS else "30d"
-    s = summarize(db, period)
-    groups = approvals_by_status(db)
-    since = _since(period)
-
-    def in_period(a: RefundApproval) -> bool:
-        return since is None or (_aware(a.created_at) or utcnow()) >= since
-
-    refunds = {status: [a for a, _e in rows if in_period(a)] for status, rows in groups.items()}
-    return {
-        "agent": "support_inbox",
-        "store": get_settings().store_name,
-        "period": period,
-        "since": since.isoformat() if since else None,
-        "generated_at": utcnow().isoformat(),
-        "emails_handled": s.total,
-        "by_action": {k: s.by_action.get(k, 0) for k in ("replied", "approval_requested", "escalated", "skipped", "failed")},
-        # Emails where the customer got an answer from the agent: direct replies plus the
-        # holding reply sent with every refund request.
-        "customers_answered": s.by_action.get("replied", 0) + s.by_action.get("approval_requested", 0),
-        "handled_automatically_share": round(s.automatic_share, 4) if s.automatic_share is not None else None,
-        "escalated": s.escalated,
-        "waiting_on_you": {"refund_approvals": s.pending_approvals},
-        "average_seconds_to_handle": round(s.avg_seconds, 1) if s.avg_seconds is not None else None,
-        "refunds": {status: {"count": len(rows), "amount": round(sum(a.amount for a in rows), 2)}
-                    for status, rows in refunds.items()},
-    }
-
-
 # --- Pages ------------------------------------------------------------------------
 @router.get("")
 def overview(request: Request, range: str = "7d", _=Depends(require_login), db: Session = Depends(get_db)):
