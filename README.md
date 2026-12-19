@@ -48,16 +48,31 @@ flowchart LR
 
 The agent loop is hand-written (`app/agent/loop.py`): it handles every `stop_reason`, returns tool errors to the model so it can correct itself, and stores a trace of every model and tool call.
 
+## Client dashboard
+
+A read-only dashboard at `/dashboard` shows the store owner what the agent did, built from its own records: emails handled, the share finished with no person involved, refunds waiting for approval, escalations and the average time to handle; every email with the action the agent chose and its steps in plain words; and every refund approval with who decided and when.
+
+| Overview | One email, step by step |
+| --- | --- |
+| ![Dashboard overview](docs/dashboard-overview.png) | ![The steps the agent took on a refund email](docs/dashboard-email-steps.png) |
+
+It is off until `DASHBOARD_PASSWORD` is set, and every page needs that password (a signed, HttpOnly session cookie; repeated wrong guesses are locked out). Screenshots come from a copy of the live agent's records with personal addresses swapped for the demo ones:
+
+```bash
+venv/Scripts/python scripts/snapshot_live.py   # reads FLY_DATABASE_URL read-only, writes dashboard_demo.db
+DATABASE_URL=sqlite:///./dashboard_demo.db DASHBOARD_PASSWORD=<your password> venv/Scripts/uvicorn app.main:app
+```
+
 ## Tests
 
-20 tests drive the whole pipeline with fake Gmail, Sheets, Slack and a scripted fake Claude client, at no API cost:
+39 tests drive the whole pipeline with fake Gmail, Sheets, Slack and a scripted fake Claude client, at no API cost:
 
 ```bash
 python -m venv venv && venv/Scripts/pip install -r requirements-dev.txt
 venv/Scripts/python -m pytest
 ```
 
-They cover replies, order privacy, the refund approval flow (including double clicks and rejections), amount and refund-window checks, one-final-action enforcement, escalation on API failure, duplicate emails, auto-reply skipping, the circuit breaker, and Slack signature verification.
+They cover replies, order privacy, the refund approval flow (including double clicks and rejections), amount and refund-window checks, one-final-action enforcement, escalation on API failure, duplicate emails, auto-reply skipping, the circuit breaker, Slack signature verification, and the dashboard's login, numbers and escaping.
 
 ## Running it
 
