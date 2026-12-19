@@ -6,6 +6,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import app.home  # noqa: F401  (registers the client home tables)
+import app.leads.models  # noqa: F401  (registers the lead agent's tables)
+from app import clock
 from app.config import Settings
 from app.db import Base
 from app.integrations.base import Email, fake_services
@@ -32,15 +35,21 @@ def services():
     return fake_services()
 
 
+@pytest.fixture(autouse=True)
+def _reset_clock():
+    yield
+    clock.reset()
+
+
 _counter = {"n": 0}
 
 
 def make_email(sender="maya.demo@example.com", name="Maya Patel", subject="Where is my order?",
-               body="Hi, where is order BRW-1042?", headers=None, message_id=None):
+               body="Hi, where is order BRW-1042?", headers=None, message_id=None, thread_id=None):
     _counter["n"] += 1
     n = _counter["n"]
     return Email(
-        message_id=message_id or f"m{n}", thread_id=f"t{n}", sender_email=sender, sender_name=name,
+        message_id=message_id or f"m{n}", thread_id=thread_id or f"t{n}", sender_email=sender, sender_name=name,
         subject=subject, body=body, received_at=datetime.now(timezone.utc), rfc822_id=f"<m{n}@mail>",
         headers=headers or {},
     )

@@ -152,10 +152,10 @@ def test_summary_this_week(client):
 
 def test_overview_page_shows_the_numbers(client):
     _login(client)
-    html = client.get("/dashboard").text
+    html = client.get("/dashboard/support").text
     assert "<em>4</em> emails handled this week" in html
     assert "50%" in html and "$28.00" in html and "10.0 s" in html
-    assert "<em>5</em> emails handled since launch" in client.get("/dashboard?range=all").text
+    assert "<em>5</em> emails handled since launch" in client.get("/dashboard/support?range=all").text
 
 
 # --- activity ---------------------------------------------------------------------------
