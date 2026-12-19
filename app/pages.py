@@ -28,6 +28,9 @@ def home():
 <p>A demo AI agent that handles the support inbox of <strong>Brewline Coffee Co.</strong>, a fictional store.
 It reads incoming support emails, answers routine questions from order data and store policy, sends refund
 requests to a person in Slack for approval, escalates sensitive emails, and logs every email to a Google Sheet.</p>
+<p>A second agent follows up wholesale enquiries sent to the store's +wholesale address: it replies with prices
+and a booking link, follows up if there is no reply, logs each lead in the same sheet, and asks a person in Slack
+before any discount is offered.</p>
 <p>This is a portfolio project by Srinivas Thomala. The store, its customers and its orders are demo data.</p>
 <p>Contact: brewline.support@gmail.com</p>
 """)
@@ -37,16 +40,18 @@ requests to a person in Slack for approval, escalates sensitive emails, and logs
 def privacy():
     return _page("Privacy Policy", """
 <h1>Privacy Policy</h1>
-<p>Last updated: November 6, 2026</p>
+<p>Last updated: December 20, 2026</p>
 <p>Brewline Support Agent is a demo application. It connects to a single Gmail account owned by the operator
 (brewline.support@gmail.com) and to a Google Sheet owned by the same account.</p>
 <h2>What data it accesses</h2>
 <p>Using the Gmail API, it reads emails sent to the support inbox, sends replies in the same thread, and adds
-a label to emails it has processed. Using the Google Sheets API, it appends one row per processed email
-(time, sender, subject, category, action and a short summary).</p>
+a label to emails it has processed. It also sends follow-up emails in the same thread to wholesale enquiries,
+and notification emails to the operator. Using the Google Sheets API, it appends one row per processed email
+(time, sender, subject, category, action and a short summary) and keeps one row per wholesale lead (contact,
+business, volume, score and status).</p>
 <h2>How the data is used</h2>
 <p>Email content is sent to Anthropic's Claude API to decide how to answer, and short summaries may be posted to
-the operator's private Slack workspace. Data is used only to answer and log support emails. It is not sold,
+the operator's private Slack workspace. Data is used only to answer, follow up and log support and wholesale emails. It is not sold,
 shared for advertising, or used to train models.</p>
 <h2>Storage and retention</h2>
 <p>Processing records are kept in the application's database and the operator's Google Sheet for the life of
