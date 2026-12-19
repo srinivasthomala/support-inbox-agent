@@ -151,7 +151,7 @@ def test_leads_overview_and_list(client):
     listing = client.get("/dashboard/leads/list?status=booked").text
     assert "Beans for a design studio" in listing and "Corner Café &lt;b&gt;" not in listing
     approvals_page = client.get("/dashboard/leads/approvals").text
-    assert "1 offer sent, every one approved by a person." in approvals_page
+    assert "1 offer sent, approved by a person." in approvals_page
 
 
 def test_request_a_new_agent_saves_and_notifies(client):

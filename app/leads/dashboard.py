@@ -153,13 +153,20 @@ def _and(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
+TYPE_WORDS = {"cafe": "café"}
+
+
+def type_word(kind: str | None) -> str | None:
+    return TYPE_WORDS.get(kind, kind) if kind else kind
+
+
 def _facts_text(changed: dict) -> str:
     parts = []
     if changed.get("business_name"):
-        kind = changed.get("business_type")
+        kind = type_word(changed.get("business_type"))
         parts.append(changed["business_name"] + (f" ({kind})" if kind and kind != "other" else ""))
     elif changed.get("business_type"):
-        parts.append(f"a {changed['business_type']}")
+        parts.append(f"a {type_word(changed['business_type'])}")
     if changed.get("location"):
         parts.append(f"in {changed['location']}")
     if changed.get("kg_per_week") is not None:
@@ -196,7 +203,8 @@ def _event_step(e: LeadEvent, lead: Lead) -> dict | None:
         scored = f"scored the lead {score}" + (f" (was {prev})" if prev and prev != score else "")
         text = f"Noted {facts}, and {scored}" if facts else f"Checked what it knew about the lead, and {scored}"
         if d.get("why"):
-            detail = "Why: " + "; ".join(d["why"])
+            why = [w if i == 0 else w[:1].lower() + w[1:] for i, w in enumerate(d["why"])]
+            detail = "Why: " + "; ".join(why)
     elif code == "send_reply":
         if d.get("mode") == "followup":
             text = f"Sent follow-up {d.get('followup_n')} of 2 in the same thread, as there was no reply"
@@ -289,8 +297,10 @@ def since_start(lead: Lead, at: datetime | None, first: bool) -> str:
     if at is None:
         return "now"
     secs = max(0.0, (_aware(at) - _aware(lead.created_at)).total_seconds())
-    if first or secs < 30:
+    if first:
         return "0:00"
+    if secs < 60:
+        return f"0:{int(secs):02d}"
     if secs < 3600:
         return f"{max(1, round(secs / 60))} min"
     if secs < 86400:
@@ -430,8 +440,10 @@ def approvals(request: Request, _=Depends(require_login), db: Session = Depends(
     groups: dict[str, list] = {"pending": [], "approved": [], "rejected": [], "expired": []}
     for a, lead in rows:
         groups.setdefault(a.status, []).append((a, lead))
-    headline = (f"{len(groups['approved'])} {'offer' if len(groups['approved']) == 1 else 'offers'} sent, "
-                "every one approved by a person." if groups["approved"] else "No offers sent yet.")
+    n_ok = len(groups["approved"])
+    headline = ("No offers sent yet." if not n_ok else
+                "1 offer sent, approved by a person." if n_ok == 1 else
+                f"{n_ok} offers sent, every one approved by a person.")
     sections = ""
     for status, title in {"pending": "Waiting for a decision", "approved": "Approved", "rejected": "Rejected",
                           "expired": "Expired (demo reset)"}.items():
@@ -444,7 +456,7 @@ def approvals(request: Request, _=Depends(require_login), db: Session = Depends(
                 f"list ${a.list_price_per_kg:.2f}/kg, offer ${a.offer_price_per_kg:.2f}/kg</div></td>"
                 f"<td>{escape(lead.business_name or lead.title)}</td><td>{escape(a.reason)}</td>"
                 f"<td class='mono-cell'>{_when(a.created_at)}</td><td class='mono-cell'>{_when(a.decided_at)}</td>"
-                f"<td class='right'><a class='link' href='/dashboard/leads/{lead.id}'>Lead</a></td></tr>"
+                f"<td class='right nowrap'><a class='link' href='/dashboard/leads/{lead.id}'>Lead</a></td></tr>"
                 for a, lead in items)
             table = (f"<table><thead><tr><th>Offer</th><th>Lead</th><th>Agent's reason</th><th>Asked (UTC)</th>"
                      f"<th>Decided in Slack (UTC)</th><th></th></tr></thead><tbody>{trs}</tbody></table>")
@@ -458,7 +470,7 @@ def approvals(request: Request, _=Depends(require_login), db: Session = Depends(
   <p class='mono muted'>Approvals · discounts and custom prices</p>
   <h1>{escape(headline)}</h1>
   <p class='lead'>The agent can only ask. Rules in code allow at most {rules['max_discount_pct']:g}% off, only at
-  {rules['min_kg_per_week_for_discount']:g} kg a week or more, never below cost. An offer is emailed only when
+  {rules['min_kg_per_week_for_discount']:g} kg a week or more, never below a set floor price. An offer is emailed only when
   someone clicks Approve in Slack, and the rules are checked again at that moment.</p>
 </section>
 {sections}
@@ -477,9 +489,10 @@ def lead_detail(lead_id: int, request: Request, _=Depends(require_login), db: Se
         tag_html += f"<span class='tag'>first reply in {escape(short_time(lead.first_reply_seconds))}</span>"
     tag_html += score_pill(lead.score)
     reasons = json.loads(lead.score_reasons or "[]")
+    reasons = [r if i == 0 else r[:1].lower() + r[1:] for i, r in enumerate(reasons)]
     facts = [
         ("First contact", _when(lead.created_at, True) + " UTC"), ("From", f"{lead.contact_name} <{lead.email}>"),
-        ("Business", ", ".join(x for x in (lead.business_name, lead.business_type, lead.location) if x) or "not known yet"),
+        ("Business", ", ".join(x for x in (lead.business_name, type_word(lead.business_type), lead.location) if x) or "not known yet"),
         ("Volume", f"about {lead.kg_per_week:g} kg a week" if lead.kg_per_week is not None else "not known yet"),
         ("Coffee", ", ".join(x for x in (lead.coffees, lead.roast, lead.grind) if x) or "not known yet"),
         ("Start", lead.start_date or "not known yet"),
