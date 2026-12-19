@@ -212,7 +212,8 @@ def test_approvals_page(client):
     html = client.get("/dashboard/approvals").text
     assert "$17.50 refunded" in html
     assert "Waiting for a decision" in html and "BRW-1038" in html
-    assert "@store.owner" in html and "Wrong grind" in html
+    assert "Wrong grind" in html
+    assert "store.owner" not in html  # the Slack name of whoever clicked is never shown
 
 
 def test_dashboard_never_writes(client):
@@ -244,5 +245,5 @@ def test_human_decision_is_its_own_step(client):
     finally:
         db.close()
     html = client.get(f"/dashboard/activity/{email_id}").text
-    assert "A person clicked Approve in Slack (@store.owner)" in html
+    assert "A person clicked Approve in Slack." in html and "store.owner" not in html
     assert "Approved by a person." in html and "Only a person can approve a refund" in html

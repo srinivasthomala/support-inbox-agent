@@ -272,18 +272,13 @@ def _after(start: datetime | None, end: datetime | None) -> str:
     return f"{mins // 60} h after the agent asked"
 
 
-def _who(name: str | None) -> str:
-    return f"@{name}" if name else "a team member"
-
-
 def person_step(a: RefundApproval) -> dict:
     """The human decision on a refund, shown as its own step so it is never
     mistaken for something the agent did."""
     if a.status == "approved":
-        text = (f"A person clicked Approve in Slack ({_who(a.decided_by)}). The refund was applied "
-                "and the customer was emailed.")
+        text = "A person clicked Approve in Slack. The refund was applied and the customer was emailed."
     elif a.status == "rejected":
-        text = f"A person clicked Reject in Slack ({_who(a.decided_by)}). No refund, no email to the customer."
+        text = "A person clicked Reject in Slack. No refund, no email to the customer."
     elif a.status == "pending":
         text = "Waiting for a person to click Approve or Reject in Slack. Nothing is refunded until then."
     else:
@@ -475,8 +470,8 @@ def activity_detail(email_id: int, request: Request, _=Depends(require_login), d
     if approval:
         if approval.status in ("approved", "rejected") and approval.decided_at:
             verb = "Approve" if approval.status == "approved" else "Reject"
-            decided = (f"<b>{escape(approval.status.capitalize())} by a person.</b> {escape(_who(approval.decided_by))} "
-                       f"clicked {verb} in Slack on {_when(approval.decided_at, True)} UTC, "
+            decided = (f"<b>{escape(approval.status.capitalize())} by a person.</b> "
+                       f"They clicked {verb} in Slack on {_when(approval.decided_at, True)} UTC, "
                        f"{escape(_after(approval.created_at, approval.decided_at))}.")
         elif approval.status == "pending":
             decided = "<b>Waiting for a person.</b> The Approve and Reject buttons are in Slack."
@@ -523,11 +518,11 @@ def approvals(request: Request, _=Depends(require_login), db: Session = Depends(
             trs = "".join(
                 f"<tr><td class='mono-cell'>{escape(a.order_id)}</td><td class='right'><b>{_money(a.amount)}</b></td>"
                 f"<td>{escape(a.reason)}</td><td class='mono-cell'>{_when(a.created_at)}</td>"
-                f"<td>{escape(_who(a.decided_by) if a.decided_at else '')}</td><td class='mono-cell'>{_when(a.decided_at)}</td>"
+                f"<td class='mono-cell'>{_when(a.decided_at)}</td>"
                 f"<td class='right'>{f'<a class=link href=/dashboard/activity/{e.id}>Email</a>' if e else ''}</td></tr>"
                 for a, e in rows)
             table = (f"<table><thead><tr><th>Order</th><th class='right'>Amount</th><th>Reason</th><th>Asked (UTC)</th>"
-                     f"<th>Decided in Slack by</th><th>Decided (UTC)</th><th></th></tr></thead><tbody>{trs}</tbody></table>")
+                     f"<th>Decided in Slack (UTC)</th><th></th></tr></thead><tbody>{trs}</tbody></table>")
         else:
             table = "<p class='muted pad'>None.</p>"
         sections += (f"<section class='card flush'><h2 class='pad-h'>{escape(title)} "
