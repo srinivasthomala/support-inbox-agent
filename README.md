@@ -111,7 +111,7 @@ venv/Scripts/python scripts/serve_demo.py     # http://127.0.0.1:8000/dashboard,
 venv/Scripts/python scripts/screenshots.py    # full-page PNGs into docs/ (uses Microsoft Edge, headless)
 ```
 
-The Agent 1 screenshots come from a copy of the live records with personal addresses swapped for demo ones (`scripts/snapshot_live.py`).
+The `live-*.png` shots come from a copy of both agents' live records with personal addresses and names swapped for demo ones (`scripts/snapshot_live.py`, read-only), served with `scripts/serve_demo.py <copy.db>` and taken with `scripts/screenshots.py --set live --scale 2`. Measured numbers for the website are in `docs/website-facts.md`.
 
 ## Tests
 

@@ -9,6 +9,7 @@ only: it speaks Edge's DevTools protocol over a tiny WebSocket client.
 """
 import argparse
 import base64
+import shutil
 import json
 import os
 import socket
@@ -34,6 +35,13 @@ PAGES = {  # file name: path
     "lead-steps-booked.png": "/dashboard/leads/{juniper}",
     "lead-steps-followups.png": "/dashboard/leads/{harbor}",
     "lead-approvals.png": "/dashboard/leads/approvals",
+}
+# --set live: the real records, copied by scripts/snapshot_live.py (personal details swapped).
+LIVE_PAGES = {
+    "live-client-home.png": "/dashboard?agent=leads",
+    "live-leads-list.png": "/dashboard/leads/list",
+    "live-lead-steps.png": "/dashboard/leads/{lead}",
+    "live-support-overview.png": "/dashboard/support?range=all",
 }
 
 
@@ -95,6 +103,17 @@ class WS:
                 return message.decode("utf-8")
 
 
+def first_lead_id(base: str, cookie: str) -> dict:
+    """The most recent lead on the list (the live snapshot's own lead)."""
+    import re
+
+    req = urllib.request.Request(f"{base}/dashboard/leads/list", headers={"Cookie": f"{COOKIE}={cookie}"})
+    m = re.search(r"/dashboard/leads/(\d+)'>", urllib.request.urlopen(req).read().decode())
+    if not m:
+        raise SystemExit("No lead on the leads list.")
+    return {"lead": m.group(1)}
+
+
 def lead_ids(base: str, cookie: str) -> dict:
     """Find the demo leads by their headline on the leads list."""
     req = urllib.request.Request(f"{base}/dashboard/leads/list", headers={"Cookie": f"{COOKIE}={cookie}"})
@@ -116,11 +135,14 @@ def main():
     parser.add_argument("--password", default=os.environ.get("DEMO_DASHBOARD_PASSWORD", "demo"))
     parser.add_argument("--out", default="docs")
     parser.add_argument("--width", type=int, default=1280)
+    parser.add_argument("--scale", type=float, default=1, help="device pixel ratio, e.g. 2 for retina shots")
+    parser.add_argument("--set", choices=["demo", "live"], default="demo")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(exist_ok=True)
     cookie = make_session(args.password)
-    ids = lead_ids(args.base, cookie)
+    pages = LIVE_PAGES if args.set == "live" else PAGES
+    ids = first_lead_id(args.base, cookie) if args.set == "live" else lead_ids(args.base, cookie)
 
     profile = tempfile.mkdtemp(prefix="edge-shots-")
     edge = subprocess.Popen([EDGE, "--headless=new", "--remote-debugging-port=9333", f"--user-data-dir={profile}",
@@ -137,20 +159,31 @@ def main():
         ws = WS(page["webSocketDebuggerUrl"])
         ws.send("Network.enable")
         ws.send("Network.setCookie", name=COOKIE, value=cookie, url=args.base, path="/dashboard", httpOnly=True)
-        for name, path in PAGES.items():
-            ws.send("Emulation.setDeviceMetricsOverride", width=args.width, height=900, deviceScaleFactor=1, mobile=False)
+        for name, path in pages.items():
+            ws.send("Emulation.setDeviceMetricsOverride", width=args.width, height=900, deviceScaleFactor=args.scale,
+                    mobile=False)
             ws.send("Page.navigate", url=args.base + path.format(**ids))
             time.sleep(1.8)  # page and web fonts
             height = ws.send("Runtime.evaluate", expression="document.documentElement.scrollHeight",
                              returnByValue=True)["result"]["value"]
-            ws.send("Emulation.setDeviceMetricsOverride", width=args.width, height=int(height), deviceScaleFactor=1,
-                    mobile=False)
+            ws.send("Emulation.setDeviceMetricsOverride", width=args.width, height=int(height),
+                    deviceScaleFactor=args.scale, mobile=False)
             time.sleep(0.3)
             shot = ws.send("Page.captureScreenshot", format="png", captureBeyondViewport=True)
             (out / name).write_bytes(base64.b64decode(shot["data"]))
             print(f"saved {out / name} ({height}px)")
     finally:
-        edge.terminate()
+        # Edge starts helper processes; end the whole tree, or a headless Edge keeps the port.
+        # Edge hands off to processes outside its tree, so also stop any that use this run's profile.
+        subprocess.run(["taskkill", "/PID", str(edge.pid), "/T", "/F"], capture_output=True)
+        folder = Path(profile).name
+        subprocess.run(["powershell", "-NoProfile", "-Command",
+                        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
+                        f"Where-Object {{ $_.CommandLine -like '*{folder}*' }} | "
+                        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
+                       capture_output=True)
+        time.sleep(0.5)
+        shutil.rmtree(profile, ignore_errors=True)
 
 
 if __name__ == "__main__":
