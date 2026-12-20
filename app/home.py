@@ -25,7 +25,7 @@ from app.config import Settings, get_settings
 from app.dashboard import ACTIONS, AUTOMATIC, _aware, _duration, _money, _page, _when, require_login
 from app.db import Base, ProcessedEmail, RefundApproval, get_db, session, utcnow
 from app.integrations.slack import slack_escape
-from app.leads.dashboard import STATUS, offer_words, short_time, status_key
+from app.leads.dashboard import STATUS, booked_lead_ids, offer_words, short_time, status_key
 from app.leads.models import Job, Lead, LeadEvent, QuoteApproval
 from app.leads.scheduler import EXTRA_HANDLERS, run_one
 
@@ -131,9 +131,9 @@ def support_month(db: Session) -> dict:
         RefundApproval.status == "approved", RefundApproval.decided_at >= since)) or 0
     recent = [e for e in emails if e.outcome != "skipped"][:5]
     return {
-        "numbers": [(str(len(emails)), "emails handled"),
+        "numbers": [(str(len(emails)), "email handled" if len(emails) == 1 else "emails handled"),
                     (str(sum(1 for e in emails if e.outcome in AUTOMATIC)), "with no one stepping in"),
-                    (str(refunds), "refunds approved by you")],
+                    (str(refunds), "refund approved by you" if refunds == 1 else "refunds approved by you")],
         "recent": [(e.subject or "(no subject)", ACTIONS.get(e.outcome, (e.outcome,))[0], _duration(e),
                     f"/dashboard/activity/{e.id}") for e in recent],
     }
@@ -144,8 +144,7 @@ def leads_month(db: Session) -> dict:
     leads = [lead for lead in db.scalars(select(Lead).where(Lead.created_at >= since)
                                          .order_by(Lead.created_at.desc(), Lead.id.desc()))
              if lead.closed_reason != "not_a_lead"]
-    booked = {e.lead_id for e in db.scalars(select(LeadEvent).where(LeadEvent.code == "booked",
-                                                                     LeadEvent.at >= since))}
+    booked = booked_lead_ids(db, since)
     firsts = sorted(lead.first_reply_seconds for lead in leads if lead.first_reply_seconds is not None)
     median = firsts[len(firsts) // 2] if firsts else None
     recent = []
@@ -156,7 +155,8 @@ def leads_month(db: Session) -> dict:
         recent.append((lead.title, did, short_time(lead.first_reply_seconds) if lead.first_reply_seconds else "",
                        f"/dashboard/leads/{lead.id}"))
     return {
-        "numbers": [(str(len(leads)), "new leads"), (str(len(booked)), "calls booked"),
+        "numbers": [(str(len(leads)), "new lead" if len(leads) == 1 else "new leads"),
+                    (str(len(booked)), "call booked" if len(booked) == 1 else "calls booked"),
                     (short_time(median), "typical first reply")],
         "recent": recent,
     }

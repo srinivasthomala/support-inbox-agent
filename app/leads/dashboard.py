@@ -97,12 +97,20 @@ def real_leads(leads: list[Lead]) -> list[Lead]:
     return [lead for lead in leads if not (lead.status == "closed" and lead.closed_reason == "not_a_lead")]
 
 
+def booked_lead_ids(db: Session, since=None) -> set[int]:
+    """Leads with a call that still stands: their latest booking event is a booking (not a
+    cancellation), made in the period. A booked-then-cancelled call does not count."""
+    events = db.scalars(select(LeadEvent).where(LeadEvent.code.in_(("booked", "booking_cancelled")))
+                        .order_by(LeadEvent.at, LeadEvent.id)).all()
+    latest = {e.lead_id: e for e in events}
+    return {lead_id for lead_id, e in latest.items()
+            if e.code == "booked" and (since is None or _aware(e.at) >= _aware(since))}
+
+
 def summarize(db: Session, period: str = "month") -> dict:
     leads = real_leads(leads_in(db, period))
     firsts = [lead.first_reply_seconds for lead in leads if lead.first_reply_seconds is not None]
-    booked_events = db.scalars(select(LeadEvent).where(LeadEvent.code == "booked")).all()
-    since = _period_start(period)
-    booked = len({e.lead_id for e in booked_events if since is None or _aware(e.at) >= since})
+    booked = len(booked_lead_ids(db, _period_start(period)))
     costs = [lead.cost_usd for lead in leads if lead.runs]
     by_status: dict[str, int] = defaultdict(int)
     for lead in leads:

@@ -113,7 +113,7 @@ def test_client_home_covers_both_agents_in_order(client):
     assert "Agent 1 · Support inbox" in html and "Agent 2 · Lead follow-up" in html
     assert "Where is my order?" in html  # Agent 1 tab by default
     leads_tab = client.get("/dashboard?agent=leads").text
-    assert "new leads" in leads_tab and "calls booked" in leads_tab
+    assert ("new lead" in leads_tab or "new leads" in leads_tab) and "booked" in leads_tab
     assert "Beans for a design studio" in leads_tab and "Call booked" in leads_tab
 
 
@@ -247,3 +247,23 @@ def test_quote_buttons_reach_the_lead_agent(client, monkeypatch):
         "Content-Type": "application/x-www-form-urlencoded"})
     assert clicks == [(4, True, "owner")]
     _ = clock
+
+
+def test_a_cancelled_call_is_not_counted_as_booked(client):
+    from datetime import datetime, timezone
+
+    from app.leads.dashboard import booked_lead_ids
+
+    db = session()
+    t = datetime(2026, 12, 20, 15, 0, tzinfo=timezone.utc)
+    db.add_all([LeadEvent(lead_id=1, code="booked", actor="lead", ok=1, data="{}", at=t),
+                LeadEvent(lead_id=1, code="booking_cancelled", actor="lead", ok=1, data="{}",
+                          at=t + timedelta(minutes=3)),
+                LeadEvent(lead_id=2, code="booked", actor="lead", ok=1, data="{}", at=t)])
+    db.commit()
+    assert booked_lead_ids(db) == {2}
+    assert booked_lead_ids(db, since=t + timedelta(days=1)) == set()
+    db.add(LeadEvent(lead_id=1, code="booked", actor="lead", ok=1, data="{}", at=t + timedelta(minutes=9)))
+    db.commit()
+    assert booked_lead_ids(db) == {1, 2}  # booked again after cancelling: counts once
+    db.close()
