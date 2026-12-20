@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from html import escape
 from urllib.parse import parse_qs, urlparse
 
@@ -104,10 +104,6 @@ def _ago(delta: timedelta) -> str:
 
 
 # --- Data for the page ------------------------------------------------------------------
-def month_start() -> datetime:
-    return utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-
-
 def waiting_items(db: Session) -> list[dict]:
     items = []
     for a in db.scalars(select(RefundApproval).where(RefundApproval.status == "pending")
@@ -123,8 +119,11 @@ def waiting_items(db: Session) -> list[dict]:
     return sorted(items, key=lambda i: _aware(i["at"]) or utcnow())
 
 
-def support_month(db: Session) -> dict:
-    since = month_start()
+LAUNCH = datetime(2020, 1, 1, tzinfo=timezone.utc)  # before any record: totals since launch
+
+
+def support_totals(db: Session) -> dict:
+    since = LAUNCH
     emails = list(db.scalars(select(ProcessedEmail).where(ProcessedEmail.created_at >= since)
                              .order_by(ProcessedEmail.created_at.desc(), ProcessedEmail.id.desc())))
     refunds = db.scalar(select(func.count()).select_from(RefundApproval).where(
@@ -139,8 +138,8 @@ def support_month(db: Session) -> dict:
     }
 
 
-def leads_month(db: Session) -> dict:
-    since = month_start()
+def leads_totals(db: Session) -> dict:
+    since = LAUNCH
     leads = [lead for lead in db.scalars(select(Lead).where(Lead.created_at >= since)
                                          .order_by(Lead.created_at.desc(), Lead.id.desc()))
              if lead.closed_reason != "not_a_lead"]
@@ -169,9 +168,9 @@ HOME_CSS = """
 .agents .n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--black);color:#fff;
   font:600 12px Inter,system-ui,sans-serif;flex:none}
 .agents .name{flex:1;min-width:0}.agents a{text-decoration:none}
-.agents .nums{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:18px;align-items:end;margin-top:16px;
-  padding-top:14px;border-top:1px solid var(--line-2)}
-.agents .v{font-weight:600;font-size:44px;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.agents .per{margin:16px 0 8px;padding-top:14px;border-top:1px solid var(--line-2)}
+.agents .nums{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:18px;align-items:end}
+.agents .v{font-weight:600;font-size:40px;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .agents .open{white-space:nowrap;font-weight:500}
 .state{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap}
 .state i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
@@ -214,12 +213,12 @@ def home(request: Request, agent: str = "support", sent: str = "", error: str = 
         headline = f"<em>{running}</em> of {len(AGENTS)} agents {'is' if running == 1 else 'are'} running."
     else:
         headline = f"<em>{len(AGENTS)}</em> agents, none running right now."
-    months = {"support": support_month(db), "leads": leads_month(db)}
+    months = {"support": support_totals(db), "leads": leads_totals(db)}
     rows = "".join(
         f"<li><div class='head'><span class='n'>{a['n']}</span><a class='name' href='{a['href']}'><b>{escape(a['name'])}</b> "
         f"<span class='muted'>· {escape(a['does'])}</span></a>"
         f"<span class='state {state}'><i aria-hidden='true'></i>{escape(words)}</span></div>"
-        f"<div class='nums'>"
+        f"<p class='mono muted per'>Since launch</p><div class='nums'>"
         + "".join(f"<div><div class='v'>{escape(v)}</div><div class='muted'>{escape(label)}</div></div>"
                   for v, label in months[a['key']]['numbers'])
         + f"<a class='link open' href='{a['href']}'>Open Agent {a['n']}</a></div></li>"
