@@ -124,10 +124,14 @@ venv/Scripts/python -m pytest
 
 They cover Agent 1's replies, order privacy, refund approvals, amount and window checks, escalation on API failure, duplicates, auto-reply skipping and the circuit breaker; Agent 2's routing, priced replies, the price, discount and link checks, scoring, the follow-up schedule (including restarts, stuck jobs and replies arriving mid-schedule), offer approvals and rejections with double clicks, the Cal.com webhook, all per-lead limits and fail-safes; and the dashboards' login, numbers, escaping and the request form.
 
-Four more tests run against the real accounts and are skipped unless `LIVE=1`: a row written to and read back from a test tab in the sheet, an offer approval posted to Slack and edited, an email to the +wholesale alias routed to Agent 2, and one real Claude enquiry with fake transports (about one to three US cents):
+Four more tests run against the real accounts and are skipped unless `LIVE=1`: a row written to and read back from a test tab in the sheet, an offer approval posted to Slack and edited, an email to the +wholesale alias routed to Agent 2, and one real Claude enquiry with fake transports (about $0.11 per run, measured):
 
 ```powershell
 $env:LIVE = "1"; venv/Scripts/python -m pytest tests/test_live.py -v -s
+```
+
+```bash
+LIVE=1 venv/Scripts/python -m pytest tests/test_live.py -v -s   # Git Bash, macOS, Linux
 ```
 
 `scripts/run_once.py` processes the real inbox once with both agents, then runs any due follow-ups.

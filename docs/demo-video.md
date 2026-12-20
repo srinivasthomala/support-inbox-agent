@@ -19,7 +19,7 @@ One take of the real thing: a wholesale enquiry, the agent's reply, a booked cal
 
 **Before recording**
 
-1. Replace `ANTHROPIC_API_KEY` in `.env` (the current key is rejected with "invalid x-api-key"). Then check it with `LIVE=1` and `pytest tests/test_live.py -k claude -s`.
+1. Check that Claude answers for real: `LIVE=1 venv/Scripts/python -m pytest tests/test_live.py -k claude -s` in Git Bash, or set `$env:LIVE = "1"` first in PowerShell. It costs about $0.11.
 2. Set `BOOKING_URL` to the real Cal.com event, add the Cal.com webhook to `/leads/booking`, and set `CAL_WEBHOOK_SECRET`, all yourself. Without the webhook the booking still works but won't show on the dashboard.
 3. Decide where the agent runs for the take:
    - Locally: `POLLER_ENABLED=true` and `uvicorn app.main:app`. Slack buttons need a public URL, so this only works if Slack's interactivity URL points at a tunnel.

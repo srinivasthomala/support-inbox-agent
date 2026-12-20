@@ -2,7 +2,8 @@
 
 Skipped unless LIVE=1, so the normal test run never touches real accounts:
 
-    $env:LIVE = "1"; venv/Scripts/python -m pytest tests/test_live.py -v
+    $env:LIVE = "1"; venv/Scripts/python -m pytest tests/test_live.py -v -s   # PowerShell
+    LIVE=1 venv/Scripts/python -m pytest tests/test_live.py -v -s            # Git Bash, macOS, Linux
 
 They read the same .env as the app. Each test skips itself if the keys it needs
 are not set. What they do, so nothing is a surprise:
@@ -16,7 +17,7 @@ are not set. What they do, so nothing is a surprise:
   it would be routed to the lead agent and skipped as our own mail. It is
   labelled processed at the end, so the running agent ignores it.
 - Claude: runs one made-up enquiry through the lead agent with fake Gmail,
-  Slack and Sheets, so nothing is sent. Costs about one to three US cents.
+  Slack and Sheets, so nothing is sent. Costs about $0.11 a run.
 """
 import os
 import time

@@ -43,6 +43,15 @@ BOOKING_PLACEHOLDER = "[booking link]"
 
 _NULLABLE_STR = {"type": ["string", "null"]}
 
+
+def _nullable_enum(values: list[str], description: str = "") -> dict:
+    """One of the values, or null. The API rejects a list "type" combined with "enum",
+    so the null goes in its own anyOf branch."""
+    schema: dict = {"anyOf": [{"type": "string", "enum": list(values)}, {"type": "null"}]}
+    if description:
+        schema["description"] = description
+    return schema
+
 TOOL_DEFINITIONS: dict[str, dict[str, Any]] = {
     "get_wholesale_catalog": {
         "name": "get_wholesale_catalog",
@@ -78,7 +87,7 @@ TOOL_DEFINITIONS: dict[str, dict[str, Any]] = {
                              "description": "Short title, e.g. 'Wholesale beans for Corner Café'."},
                 "contact_name": _NULLABLE_STR,
                 "business_name": _NULLABLE_STR,
-                "business_type": {"type": ["string", "null"], "enum": BUSINESS_TYPES + [None]},
+                "business_type": _nullable_enum(BUSINESS_TYPES),
                 "location": _NULLABLE_STR,
                 "kg_per_week": {"type": ["number", "null"], "description": "Total weekly volume in kg."},
                 "coffees": {"type": ["string", "null"], "description": "Coffees they are interested in."},
@@ -87,7 +96,7 @@ TOOL_DEFINITIONS: dict[str, dict[str, Any]] = {
                 "start_date": {"type": ["string", "null"], "description": "In their words, e.g. 'early January'."},
                 "start_within_days": {"type": ["integer", "null"],
                                       "description": "Your estimate of days from today until they start."},
-                "intent": {"type": ["string", "null"], "enum": INTENTS + [None]},
+                "intent": _nullable_enum(INTENTS),
                 "notes": {"type": ["string", "null"], "description": "Anything else useful for the team."},
             },
             "required": ["headline", "contact_name", "business_name", "business_type", "location", "kg_per_week",
