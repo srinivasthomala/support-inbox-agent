@@ -219,6 +219,12 @@ def test_booking_webhook_marks_the_lead_booked(client):
     assert db.query(LeadEvent).filter_by(lead_id=1, code="booked").count() == 1
     db.close()
     assert any("Call booked" in m for m in client.lead_svc.notifier.escalations)
+    _login(client)
+    assert "so the planned follow-ups were cancelled" in client.get("/dashboard/leads/1").text
+    # Cal.com's "Ping test" button: signed, no attendees, answered 200 and ignored.
+    raw, headers = _cal({"triggerEvent": "PING", "payload": {}})
+    r = client.post("/leads/booking", content=raw, headers=headers)
+    assert r.status_code == 200 and r.json()["result"] == "no attendee"
     raw, headers = _cal(body, secret="wrong")
     assert client.post("/leads/booking", content=raw, headers=headers).status_code == 401
 

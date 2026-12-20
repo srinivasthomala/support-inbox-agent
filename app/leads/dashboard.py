@@ -259,6 +259,8 @@ def _event_step(e: LeadEvent, lead: Lead) -> dict | None:
         start = _aware(datetime.fromisoformat(d["start"])) if d.get("start") else None
         when = f" for {start:%b %d, %H:%M} UTC".replace(" 0", " ") if start else ""
         text = f"{'Moved' if d.get('rescheduled') else 'Booked'} a call{when} with the booking link"
+        if d.get("cancelled_followups"):
+            text += ", so the planned follow-ups were cancelled"
     elif code == "booking_cancelled":
         text = "Cancelled the call"
     elif code in ("stopped", "agent_failed", "error"):

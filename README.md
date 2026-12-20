@@ -115,7 +115,7 @@ The Agent 1 screenshots come from a copy of the live records with personal addre
 
 ## Tests
 
-96 tests drive both agents with fake Gmail, Sheets, Slack and a scripted fake Claude client, at no API cost:
+102 tests drive both agents with fake Gmail, Sheets, Slack and a scripted fake Claude client, at no API cost:
 
 ```bash
 python -m venv venv && venv/Scripts/pip install -r requirements-dev.txt

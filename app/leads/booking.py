@@ -57,9 +57,9 @@ def handle_booking(db: Session, payload: dict, services: LeadServices, s: Settin
             if lead.status != WITH_PERSON:
                 lead.status, lead.closed_reason, lead.closed_at = BOOKED, None, None
             db.commit()
-            cancel_jobs(db, lead.id)
+            cancelled = cancel_jobs(db, lead.id)
             add_event(db, lead.id, "booked", actor="lead", start=start.isoformat() if start else None,
-                      rescheduled=event == "BOOKING_RESCHEDULED")
+                      rescheduled=event == "BOOKING_RESCHEDULED", cancelled_followups=cancelled)
             when = f"{start:%a %b %d, %H:%M} UTC" if start else "a time to be confirmed"
             services.notifier.post_escalation(
                 f":calendar: *Call booked* with {slack_escape(lead.business_name or lead.contact_name or lead.email)} "
