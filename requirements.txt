@@ -8,3 +8,4 @@ anthropic==0.109.1
 google-api-python-client==2.154.0
 google-auth==2.36.0
 slack_sdk==3.33.4
+tzdata==2024.2

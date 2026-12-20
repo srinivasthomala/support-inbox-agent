@@ -124,12 +124,15 @@ class GmailInbox:
         sent = self.svc.users().messages().send(userId="me", body={"raw": raw, "threadId": thread_id}).execute()
         return sent.get("id")
 
-    def send_new(self, to: str, subject: str, body: str) -> str | None:
-        """A new email (not a reply), e.g. a notification to the operator."""
+    def send_new(self, to: str, subject: str, body: str, html: str | None = None) -> str | None:
+        """A new email (not a reply), e.g. a notification to the operator. With ``html``,
+        the email has both a plain-text and an HTML version."""
         msg = EmailMessage()
         msg["To"], msg["From"], msg["Subject"] = to, self.address, subject
         msg["Auto-Submitted"] = "auto-generated"
         msg.set_content(body)
+        if html:
+            msg.add_alternative(html, subtype="html")
         raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
         return self.svc.users().messages().send(userId="me", body={"raw": raw}).execute().get("id")
 

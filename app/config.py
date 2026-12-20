@@ -84,6 +84,13 @@ class Settings(BaseSettings):
     slack_requests_channel_id: str = ""
     owner_notify_email: str = ""
 
+    # --- Weekly digest ----------------------------------------------------------------
+    # Every Monday at 9:00 (DIGEST_TIMEZONE) the owner gets last week's numbers by
+    # email, from the Brewline inbox. Off until DIGEST_TO is set.
+    digest_to: str = ""
+    digest_timezone: str = "UTC"
+    dashboard_url: str = ""  # linked from the digest, e.g. https://<app>.fly.dev/dashboard
+
     @property
     def sync_database_url(self) -> str:
         url = self.database_url

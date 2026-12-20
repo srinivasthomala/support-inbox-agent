@@ -20,7 +20,7 @@ import anthropic
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from slack_sdk.signature import SignatureVerifier
 
-from app import dashboard, home, pages
+from app import dashboard, digest, home, pages
 from app.approvals import decide
 from app.config import get_settings
 from app.db import init_db, session
@@ -110,6 +110,7 @@ class Scheduler(threading.Thread):
                 leads = leads or build_lead_services()
                 db = session()
                 try:
+                    digest.ensure_next_digest(db, s)
                     run_due_jobs(db, leads, client, s)
                     home.heartbeat(db, "scheduler", ok=True)
                 finally:
