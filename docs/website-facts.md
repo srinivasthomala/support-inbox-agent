@@ -22,7 +22,7 @@ Every number below comes from the live agents' own records on Fly (read 2026-12-
 
 ## Agent 1 · Support inbox (live since November 2026)
 
-- **26 emails handled.** 21 of them (81%) were finished with no one stepping in: 4 replied to and 17 ignored, such as spam and notifications.
+- **27 emails handled** (read 2026-12-21). 22 of them (81%) were finished with no one stepping in: 4 replied to and 18 ignored, such as spam and notifications.
 - **4 refunds asked for a one-click approval in Slack.** 1 email went to a person.
 - **14.1 seconds on average** to handle an email the agent read.
 
