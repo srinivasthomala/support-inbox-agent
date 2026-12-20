@@ -171,7 +171,7 @@ HOME_CSS = """
 .agents .name{flex:1;min-width:0}.agents a{text-decoration:none}
 .agents .nums{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:18px;align-items:end;margin-top:16px;
   padding-top:14px;border-top:1px solid var(--line-2)}
-.agents .v{font-weight:600;font-size:30px;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.agents .v{font-weight:600;font-size:44px;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .agents .open{white-space:nowrap;font-weight:500}
 .state{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap}
 .state i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}

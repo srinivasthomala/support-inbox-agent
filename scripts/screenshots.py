@@ -43,6 +43,7 @@ PAGES = {  # file name: path
 # --set live: the real records, copied by scripts/snapshot_live.py (personal details swapped).
 LIVE_PAGES = {
     "live-client-home.png": "/dashboard?agent=leads",
+    "live-leads-overview.png": "/dashboard/leads",
     "live-leads-list.png": "/dashboard/leads/list",
     "live-lead-steps.png": "/dashboard/leads/{lead}",
     "live-support-overview.png": "/dashboard/support?range=all",
