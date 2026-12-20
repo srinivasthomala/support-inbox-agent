@@ -626,6 +626,9 @@ td a{text-decoration:none;font-weight:500}
 .step .meta{font-size:12.5px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
 .badge{display:inline-block;border:1px solid transparent;border-radius:999px;padding:2px 11px;font-size:12.5px;
   font-weight:500;white-space:nowrap;background:var(--soft)}
+.badge.a-replied{background:var(--navy-soft);color:var(--navy)}
+.badge.a-approval{background:#E1E6F0;color:var(--navy)}
+.badge.a-escalated{background:var(--peach-soft);color:var(--peach-deep)}
 .badge.a-ignored{background:#fff;color:var(--muted);border-color:var(--line)}
 .count{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;background:var(--soft);
   vertical-align:middle;margin-left:6px;letter-spacing:0}

@@ -28,6 +28,10 @@ from app.dashboard import COOKIE, make_session  # noqa: E402
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 PAGES = {  # file name: path
     "client-home.png": "/dashboard",
+    "dashboard-overview.png": "/dashboard/support",
+    "dashboard-activity.png": "/dashboard/activity",
+    "dashboard-approvals.png": "/dashboard/approvals",
+    "dashboard-email-steps.png": "/dashboard/activity/{refund}",
     "client-home-leads-tab.png": "/dashboard?agent=leads",
     "leads-overview.png": "/dashboard/leads",
     "leads-list.png": "/dashboard/leads/list",
@@ -42,6 +46,7 @@ LIVE_PAGES = {
     "live-leads-list.png": "/dashboard/leads/list",
     "live-lead-steps.png": "/dashboard/leads/{lead}",
     "live-support-overview.png": "/dashboard/support?range=all",
+    "live-support-refund.png": "/dashboard/activity/3",  # the first live refund, approved by a person in Slack
 }
 
 
@@ -126,6 +131,11 @@ def lead_ids(base: str, cookie: str) -> dict:
         if not m:
             raise SystemExit(f"Could not find the {needle} lead on the leads list. Rebuild demo.db first.")
         found[key] = m.group(1)
+    req = urllib.request.Request(f"{base}/dashboard/activity", headers={"Cookie": f"{COOKIE}={cookie}"})
+    m = re.search(r"/dashboard/activity/(\d+)'>[^<]*BRW-1038", urllib.request.urlopen(req).read().decode())
+    if not m:
+        raise SystemExit("Could not find the BRW-1038 refund email. Rebuild demo.db first.")
+    found["refund"] = m.group(1)
     return found
 
 
