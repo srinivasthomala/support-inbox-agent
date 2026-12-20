@@ -171,13 +171,13 @@ HOME_CSS = """
 .agents .name{flex:1}.agents a{text-decoration:none}
 .state{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap}
 .state i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
-.state.attention i{background:var(--accent)}.state.off i{background:#C4C4C4}
+.state.attention i{background:var(--amber-solid)}.state.off i{background:#C4C4C4}
 .label{margin:38px 0 10px}
-.label.red{color:var(--accent-ink)}
+.label.red{color:var(--amber)}
 .waiting{list-style:none;margin:0;padding:0}
-.waiting li{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--accent-line)}
+.waiting li{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--amber-line)}
 .waiting li:first-child{border-top:0;padding-top:2px}
-.waiting .pill{background:#fff;font-size:13px;padding:5px 14px;border-color:var(--accent-line)}
+.waiting .pill{background:#fff;font-size:13px;padding:5px 14px;border-color:var(--amber-line)}
 .panel{border:1px solid var(--line);border-radius:14px;background:#fff;padding:24px 26px;margin-top:14px;
   box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .nums{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}

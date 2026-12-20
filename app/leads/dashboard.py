@@ -32,8 +32,8 @@ router = APIRouter(prefix="/dashboard/leads", include_in_schema=False)
 
 STATUS = {  # status: (label, css class)
     "new": ("New", "a-ignored"),
-    "waiting_on_lead": ("Waiting for their reply", "a-approval"),
-    "waiting_approval": ("Waiting for your approval", "a-escalated"),
+    "waiting_on_lead": ("Waiting for their reply", "a-waiting"),
+    "waiting_approval": ("Waiting for your approval", "a-approval"),
     "with_person": ("With a person", "a-person"),
     "booked": ("Call booked", "a-replied"),
     "closed:no_reply": ("Closed, no reply", "a-ignored"),
@@ -46,12 +46,12 @@ CSS = """
 .a-person{background:#fff;border:1px dashed var(--black)}
 .score{display:inline-block;border-radius:999px;padding:2px 10px;font:600 11px Inter,system-ui,sans-serif;
   letter-spacing:.06em;text-transform:uppercase;border:1px solid transparent}
-.s-hot{background:var(--black);color:#fff}
-.s-warm{background:#E5E5E5;color:var(--black)}
+.s-hot{background:var(--red-soft);color:var(--red)}
+.s-warm{background:var(--amber-soft);color:var(--amber)}
 .s-cold{background:#fff;color:var(--muted);border-color:var(--line)}
 .tagrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 11px;font-size:12.5px;color:var(--muted);background:#fff}
-.tag.alert{background:var(--accent-soft);color:var(--accent-deep);border-color:var(--accent-line)}
+.tag.alert{background:var(--amber-soft);color:var(--amber);border-color:var(--amber-line)}
 .step.lead .num{background:#fff;color:var(--ink)}
 .step.system p{color:var(--muted);font-size:14px}
 .step.system .num{background:transparent;border-style:dashed;color:var(--muted)}
