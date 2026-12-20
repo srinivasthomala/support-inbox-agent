@@ -165,33 +165,33 @@ def leads_month(db: Session) -> dict:
 HOME_CSS = """
 .agents{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:10px}
 .agents li{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 18px;
-  box-shadow:0 1px 2px rgba(27,42,71,.04)}
-.agents .n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--navy);color:#fff;
+  box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.agents .n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--black);color:#fff;
   font:600 12px Inter,system-ui,sans-serif;flex:none}
 .agents .name{flex:1}.agents a{text-decoration:none}
 .state{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap}
 .state i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
-.state.attention i{background:var(--peach)}.state.off i{background:#B9BFCB}
+.state.attention i{background:var(--accent)}.state.off i{background:#C4C4C4}
 .label{margin:38px 0 10px}
-.label.red{color:var(--peach-ink)}
+.label.red{color:var(--accent-ink)}
 .waiting{list-style:none;margin:0;padding:0}
-.waiting li{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--peach-line)}
+.waiting li{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--accent-line)}
 .waiting li:first-child{border-top:0;padding-top:2px}
-.waiting .pill{background:#fff;font-size:13px;padding:5px 14px;border-color:var(--peach-line)}
+.waiting .pill{background:#fff;font-size:13px;padding:5px 14px;border-color:var(--accent-line)}
 .panel{border:1px solid var(--line);border-radius:14px;background:#fff;padding:24px 26px;margin-top:14px;
-  box-shadow:0 1px 2px rgba(27,42,71,.04)}
+  box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .nums{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .nums .v{font-weight:600;font-size:36px;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .recent{list-style:none;padding:0;margin:20px 0 14px;border-top:1px solid var(--line-2)}
 .recent li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line-2)}
 .recent a{text-decoration:none;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recent .did{color:var(--muted);white-space:nowrap}
-.ask{border:1px dashed #C9CFDB;border-radius:14px;padding:24px 26px;margin-top:38px;background:#fff}
+.ask{border:1px dashed #C4C4C4;border-radius:14px;padding:24px 26px;margin-top:38px;background:#fff}
 .ask textarea,.ask input{width:100%;font:15px Inter,system-ui,sans-serif;padding:12px 14px;border:1px solid var(--line);
   border-radius:10px;background:var(--paper);margin:8px 0 16px}
 .ask textarea{min-height:110px;resize:vertical}
 .ask .row{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-.ok{background:var(--navy-soft);border:1px solid #DCE2EE;border-radius:10px;padding:12px 16px;margin-bottom:16px}
+.ok{background:var(--gray-soft);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:16px}
 @media (max-width:900px){.nums{grid-template-columns:1fr 1fr}}
 """
 

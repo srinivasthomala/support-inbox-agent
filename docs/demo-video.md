@@ -35,7 +35,7 @@ That is about 66 seconds, the same as the first video. If it runs long, cut the 
 
 **Before recording**
 
-0. Deploy the navy and peach dashboard first, so the dashboard clip matches the website.
+0. Deploy the black and white dashboard first, so the dashboard clip matches the website.
 1. In the store's Gmail, add the filter from the onboarding notes so `+wholesale` mail never goes to Spam. The test enquiry on 2026-12-20 landed in Spam.
 2. Use the second Gmail account as the café. Set its display name to something made up, for example "Sam Rivera". Its real address is blurred in the edit anyway.
 3. Record a fresh run. Don't reuse lead 1, whose booking was cancelled.
@@ -52,7 +52,7 @@ That is about 66 seconds, the same as the first video. If it runs long, cut the 
 
 **Edit**
 
-- Cards: use the same layout as the first video, with the label, title, subtitle and "Watch:" line in the same places, in the brand colors: navy #1B2A47 background, white title, peach #F4A483 label and highlights, Inter only. That matches the website and the dashboard.
+- Cards: use the same layout as the first video, with the label, title, subtitle and "Watch:" line in the same places, in the brand colors: black #0A0A0A background, white title, gray #A3A3A3 label and "Watch:" line, Inter only. That matches the website and the dashboard.
 - Captions: plain English, no em dashes, at most 8 words each.
 - Blur the café's address and avatar, the store account's avatar, any other inbox rows, and Slack member names. Brewline names and demo text can stay.
 - Use the same music bed as the first video, at a low level. No voiceover is needed: the cards carry the story, as in the first video.
@@ -62,7 +62,7 @@ That is about 66 seconds, the same as the first video. If it runs long, cut the 
 
 - MP4, 1920x1080, H.264, about 3 MB like the first one. Name it `brewline-lead-followup-final.mp4`, next to the first video.
 - Also export a 20-second cut for social posts: the enquiry, the "seconds later" label, the reply, then the booked message in Slack.
-- Fiverr gig video (one video, at most 75 seconds): about 25 seconds of Agent 1 (an email comes in, it replies, a refund waits for a person's Approve), then about 35 seconds of Agent 2 (the enquiry, the reply, Slack, the booking), then the closing card. Cards in navy and peach, so the Agent 1 part needs its cards remade in the new colors.
+- Fiverr gig video (one video, at most 75 seconds): about 25 seconds of Agent 1 (an email comes in, it replies, a refund waits for a person's Approve), then about 35 seconds of Agent 2 (the enquiry, the reply, Slack, the booking), then the closing card. Cards in black and white, so the Agent 1 part needs its cards remade in the new colors.
 - Upwork: one portfolio project per agent, each with its own video and 2 or 3 of the stills below.
 
 ## Stills this plan uses

@@ -43,15 +43,15 @@ SCORES = {"hot": "s-hot", "warm": "s-warm", "cold": "s-cold"}
 PERIODS = {"month": "This month", "30d": "Last 30 days", "all": "Since launch"}
 
 CSS = """
-.a-person{background:#fff;border:1px dashed var(--peach)}
+.a-person{background:#fff;border:1px dashed var(--black)}
 .score{display:inline-block;border-radius:999px;padding:2px 10px;font:600 11px Inter,system-ui,sans-serif;
   letter-spacing:.06em;text-transform:uppercase;border:1px solid transparent}
-.s-hot{background:var(--peach);color:#fff}
-.s-warm{background:var(--peach-soft);color:var(--peach-deep)}
+.s-hot{background:var(--black);color:#fff}
+.s-warm{background:#E5E5E5;color:var(--black)}
 .s-cold{background:#fff;color:var(--muted);border-color:var(--line)}
 .tagrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 11px;font-size:12.5px;color:var(--muted);background:#fff}
-.tag.alert{background:var(--peach-soft);color:var(--peach-deep);border-color:var(--peach-line)}
+.tag.alert{background:var(--accent-soft);color:var(--accent-deep);border-color:var(--accent-line)}
 .step.lead .num{background:#fff;color:var(--ink)}
 .step.system p{color:var(--muted);font-size:14px}
 .step.system .num{background:transparent;border-style:dashed;color:var(--muted)}
