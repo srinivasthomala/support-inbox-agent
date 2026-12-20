@@ -70,7 +70,9 @@ given volume. Never do price maths yourself.
 Give it a short headline. The score is computed from these facts.
 3. Answer their questions from the price list and terms, specifically.
 4. Ask the qualifying questions that are still open (update_lead tells you which), at most three, short: \
-weekly volume in kg, roast and whole bean or ground, and when they want to start.
+weekly volume in kg, roast and whole bean or ground, and when they want to start. Each open one must be a \
+real question ending in "?" and listed in questions_asked; send_reply refuses a first reply that leaves one out. \
+The booking line does not count as a question.
 5. Offer a short call: set include_booking_link and write [booking link] where the link should go.
 Finish with send_reply.
 

@@ -260,14 +260,34 @@ def reply_subject(subject: str) -> str:
 
 
 def missing_questions(lead: Lead) -> list[str]:
+    """Qualifying facts the lead has not given yet. Roast counts as known if they named a
+    roast or a coffee; grind must be known on its own (whole bean or a grind)."""
     missing = []
     if lead.kg_per_week is None:
         missing.append("volume")
-    if not (lead.roast or lead.grind or lead.coffees):
+    if not lead.grind or not (lead.roast or lead.coffees):
         missing.append("roast_grind")
     if not lead.start_date and lead.start_within_days is None:
         missing.append("start_date")
     return missing
+
+
+# Words that show what a question is about. Only sentences ending in "?" are read, so
+# "Book a call?" or "Any questions?" never count as asking about the order.
+QUESTION_TOPICS = {
+    "volume": re.compile(r"\bkg\b|kilo|volume|how much|how many|pounds?\b|\blbs?\b|per week|a week|weekly", re.I),
+    "roast_grind": re.compile(r"roast|grind|ground|whole[- ]?beans?|espresso|filter|brew|pour[- ]?over|blend|"
+                              r"single[- ]origin|decaf|flavou?r|taste", re.I),
+    "start_date": re.compile(r"\bwhen\b|start|begin|switch|open|launch|\bdate\b|timing|timeline|month|"
+                             r"january|february|march|april|\bmay\b|june|july|august|september|october|"
+                             r"november|december|spring|summer|autumn|fall\b|winter", re.I),
+}
+
+
+def asked_topics(body: str) -> set[str]:
+    """Which qualifying topics the email really asks about, from its question sentences."""
+    questions = [q.strip() for q in re.split(r"(?<=[.!?])\s+|\n", body) if q.strip().endswith("?")]
+    return {topic for topic, pattern in QUESTION_TOPICS.items() if any(pattern.search(q) for q in questions)}
 
 
 class LeadToolbox:
@@ -411,9 +431,16 @@ class LeadToolbox:
             body = body.replace(BOOKING_PLACEHOLDER, "").replace("  ", " ")
         if BOOKING_PLACEHOLDER in body and not args.include_booking_link:
             raise ToolError(f"The reply contains {BOOKING_PLACEHOLDER} but include_booking_link is false.")
-        missing = missing_questions(lead)
-        if self.mode == "enquiry" and missing and "?" not in body:
-            raise ToolError("Ask the open qualifying questions before finishing: " + ", ".join(missing) + ".")
+        if self.mode == "enquiry":
+            missing = missing_questions(lead)
+            asked = asked_topics(body) & set(args.questions_asked)
+            not_asked = [m for m in missing if m not in asked]
+            if not_asked:
+                words = {"volume": "how many kg a week", "roast_grind": "which roast and whole bean or ground",
+                         "start_date": "when they want to start"}
+                raise ToolError("The lead has not told us " + "; ".join(words[m] for m in not_asked)
+                                + ". Ask about each in its own short question ending in '?', and list it in "
+                                "questions_asked.")
         self._check_text(body, what="reply")
         if args.include_booking_link and self.settings.booking_url:
             body = self._insert_booking_link(body)

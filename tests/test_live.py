@@ -156,5 +156,9 @@ def test_live_claude_answers_one_enquiry_with_fake_transports(db):
     reply = svc.inbox.sent[0]["body"]
     assert s.booking_url in reply and "?" in reply and "\u2014" not in reply
     assert lead.score in ("hot", "warm") and svc.sheet.rows
+    # 12 kg and February are given; roast/grind is not, so the reply must really ask about it.
+    from app.leads.tools import asked_topics
+    print("asked about:", sorted(asked_topics(reply)))
+    assert "roast_grind" in asked_topics(reply)
     assert lead.cost_usd < s.lead_max_cost_usd
     assert isinstance(db.get(Lead, lead.id), Lead)

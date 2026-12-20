@@ -9,6 +9,7 @@ import pytest
 from app import clock
 from app.leads import approvals, rules
 from app.leads.models import Job, Lead, LeadEvent, LeadMessage, LeadRun, QuoteApproval
+from app.leads.tools import asked_topics, missing_questions
 from app.leads.pipeline import is_lead_email, process_lead_email
 from app.leads.scheduler import run_due_jobs
 from app.leads.services import fake_lead_services
@@ -416,3 +417,57 @@ def test_untrusted_text_cannot_ping_slack(db, svc, s):
         reply("tool_use", tool_use("escalate_to_human", {"reason": "<!channel> urgent", "summary": "<@U123>"})),
         reply("end_turn", text("ok"))])
     assert "<!channel>" not in svc.notifier.escalations[-1] and "&lt;!channel&gt;" in svc.notifier.escalations[-1]
+
+
+# --- qualifying questions must really be asked -------------------------------------------
+LIVE_STYLE_BODY = ("Hi Jo,\n\nAt 12 kg a week, House Espresso is $21.50/kg, so $258.00 a week, with free delivery."
+                   "\n\nWant to talk through your menu? Book a short call here: [booking link]\n\nBrewline Wholesale")
+
+
+def test_asked_topics_reads_only_real_questions():
+    assert asked_topics(LIVE_STYLE_BODY) == set()
+    assert asked_topics(REPLY_BODY) == {"roast_grind", "start_date"}
+    assert asked_topics("We roast on Mondays. When do you open? Whole bean or ground?") == {"start_date", "roast_grind"}
+    assert asked_topics("How many kg a week do you go through?") == {"volume"}
+
+
+def test_a_named_coffee_settles_roast_but_not_grind():
+    lead = Lead(kg_per_week=12, coffees="House Espresso", grind=None, start_date="February")
+    assert missing_questions(lead) == ["roast_grind"]
+    lead.grind = "whole bean"
+    assert missing_questions(lead) == []
+
+
+@pytest.mark.parametrize("first_body, first_asked", [
+    (LIVE_STYLE_BODY, []),  # what the live model wrote: only the booking line is a question
+    (LIVE_STYLE_BODY, ["roast_grind", "start_date"]),  # claims to ask, but the email doesn't
+    (REPLY_BODY.replace("when you'd like the first delivery?", "anything else?"), ["roast_grind", "start_date"]),
+])
+def test_first_reply_must_ask_about_each_missing_fact(db, svc, s, first_body, first_asked):
+    open_facts = {**UPDATE, "grind": None, "start_date": None, "start_within_days": None}
+    good = REPLY_BODY.replace("which roast suits your menu", "whether you'd like whole bean or ground")
+    responses = [
+        happy_path()[0],
+        reply("tool_use", tool_use("update_lead", open_facts)),
+        reply("tool_use", tool_use("send_reply", {"body": first_body, "include_booking_link": True,
+                                                  "questions_asked": first_asked})),
+        reply("tool_use", tool_use("send_reply", {"body": good, "include_booking_link": True,
+                                                  "questions_asked": ["roast_grind", "start_date"]})),
+        reply("end_turn", text("Done")),
+    ]
+    lead, client = run_enquiry(db, svc, s, responses=responses)
+    blocked = client.requests[3]["messages"][-1]["content"][0]
+    assert blocked["is_error"]
+    if first_body == LIVE_STYLE_BODY:
+        assert "whole bean or ground" in blocked["content"] and "when they want to start" in blocked["content"]
+    else:
+        assert "when they want to start" in blocked["content"] and "whole bean" not in blocked["content"]
+    assert len(svc.inbox.sent) == 1 and "whole bean or ground" in svc.inbox.sent[0]["body"]
+    assert lead.status == "waiting_on_lead"
+
+
+def test_no_questions_needed_when_the_lead_gave_everything(db, svc, s):
+    body = REPLY_BODY.replace("Could you tell me which roast suits your menu, and when you'd like the first "
+                              "delivery?", "We'll have it ready for early January.")
+    lead, _ = run_enquiry(db, svc, s, responses=happy_path(body))
+    assert lead.status == "waiting_on_lead" and len(svc.inbox.sent) == 1
