@@ -104,17 +104,15 @@ def test_every_page_needs_login(client):
 def test_client_home_covers_both_agents_in_order(client):
     _login(client)
     html = client.get("/dashboard").text
-    order = ["<em>2</em> agents are running.", "Support inbox", "Lead follow-up", "Waiting on you · 2",
-             "This month, by agent", "Request a new agent"]
+    order = ["<em>2</em> agents are running.", "Support inbox", "Open Agent 1", "Lead follow-up", "Open Agent 2",
+             "Waiting on you · 2", "Need something?"]
     pos = html.index("<main>")
     for x in order:  # each one appears after the one before
         pos = html.index(x, pos)
     assert "$28.00 refund on BRW-1038" in html and "10% off House Espresso for Corner Café" in html
     assert "Agent 1 · Support inbox" in html and "Agent 2 · Lead follow-up" in html
-    assert "Where is my order?" in html  # Agent 1 tab by default
-    leads_tab = client.get("/dashboard?agent=leads").text
-    assert ("new lead" in leads_tab or "new leads" in leads_tab) and "booked" in leads_tab
-    assert "Beans for a design studio" in leads_tab and "Call booked" in leads_tab
+    assert "with no one stepping in" in html and ("new lead" in html or "new leads" in html) and "booked" in html
+    assert "value='fix'" in html and "<details class='ask' id='request'>" in html  # small until opened
 
 
 def test_home_says_when_an_agent_is_not_running(client):
@@ -170,6 +168,10 @@ def test_request_a_new_agent_saves_and_notifies(client):
     assert db.query(Job).filter_by(kind="notify_request").one().status == "done"
     db.close()
     assert "Sent to Srinivas" in client.get("/dashboard?sent=1").text
+    r = client.post("/dashboard/request-agent", content="kind=fix&description=Spanish+emails+go+unanswered",
+                    headers={"Content-Type": "application/x-www-form-urlencoded"})
+    subject, text = client.sent[-1]
+    assert subject.startswith("Fix request") and text.startswith("Something isn")
 
 
 def test_request_is_retried_when_notification_fails(client, monkeypatch):

@@ -163,12 +163,16 @@ def leads_month(db: Session) -> dict:
 
 
 HOME_CSS = """
-.agents{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:10px}
-.agents li{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 18px;
-  box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.agents{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:12px}
+.agents li{border:1px solid var(--line);border-radius:14px;background:#fff;padding:18px 22px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.agents .head{display:flex;align-items:center;gap:14px}
 .agents .n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--black);color:#fff;
   font:600 12px Inter,system-ui,sans-serif;flex:none}
-.agents .name{flex:1}.agents a{text-decoration:none}
+.agents .name{flex:1;min-width:0}.agents a{text-decoration:none}
+.agents .nums{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:18px;align-items:end;margin-top:16px;
+  padding-top:14px;border-top:1px solid var(--line-2)}
+.agents .v{font-weight:600;font-size:30px;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.agents .open{white-space:nowrap;font-weight:500}
 .state{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap}
 .state i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
 .state.attention i{background:var(--amber-solid)}.state.off i{background:#C4C4C4}
@@ -178,21 +182,23 @@ HOME_CSS = """
 .waiting li{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--amber-line)}
 .waiting li:first-child{border-top:0;padding-top:2px}
 .waiting .pill{background:#fff;font-size:13px;padding:5px 14px;border-color:var(--amber-line)}
-.panel{border:1px solid var(--line);border-radius:14px;background:#fff;padding:24px 26px;margin-top:14px;
-  box-shadow:0 1px 2px rgba(0,0,0,.04)}
-.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.nums .v{font-weight:600;font-size:36px;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.recent{list-style:none;padding:0;margin:20px 0 14px;border-top:1px solid var(--line-2)}
-.recent li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line-2)}
-.recent a{text-decoration:none;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.recent .did{color:var(--muted);white-space:nowrap}
-.ask{border:1px dashed #C4C4C4;border-radius:14px;padding:24px 26px;margin-top:38px;background:#fff}
-.ask textarea,.ask input{width:100%;font:15px Inter,system-ui,sans-serif;padding:12px 14px;border:1px solid var(--line);
-  border-radius:10px;background:var(--paper);margin:8px 0 16px}
-.ask textarea{min-height:110px;resize:vertical}
-.ask .row{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-.ok{background:var(--gray-soft);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:16px}
-@media (max-width:900px){.nums{grid-template-columns:1fr 1fr}}
+.ask{border:1px solid var(--line);border-radius:14px;margin-top:38px;background:#fff}
+.ask summary{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 20px;cursor:pointer;list-style:none}
+.ask summary::-webkit-details-marker{display:none}
+.ask summary .pill{font-size:13px;padding:5px 14px}
+.ask[open] summary .pill{display:none}
+.ask form{padding:0 20px 18px}
+.kinds{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+.kinds label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 14px;
+  font-size:14px;cursor:pointer}
+.kinds input{accent-color:var(--black);margin:0}
+.kinds label:has(input:checked){border-color:var(--black);background:var(--gray-soft)}
+.ask textarea,.ask input[type=text]{width:100%;font:15px Inter,system-ui,sans-serif;padding:10px 12px;border:1px solid var(--line);
+  border-radius:10px;background:var(--paper);margin:0 0 10px}
+.ask textarea{min-height:72px;resize:vertical}
+.ask .send{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.ask .send input{flex:1;min-width:200px;margin:0}
+.ok{background:var(--gray-soft);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:0 0 12px}
+@media (max-width:900px){.agents .nums{grid-template-columns:1fr 1fr}}
 """
 
 
@@ -208,12 +214,16 @@ def home(request: Request, agent: str = "support", sent: str = "", error: str = 
         headline = f"<em>{running}</em> of {len(AGENTS)} agents {'is' if running == 1 else 'are'} running."
     else:
         headline = f"<em>{len(AGENTS)}</em> agents, none running right now."
+    months = {"support": support_month(db), "leads": leads_month(db)}
     rows = "".join(
-        f"<li><span class='n'>{a['n']}</span><a class='name' href='{a['href']}'><b>{escape(a['name'])}</b> "
+        f"<li><div class='head'><span class='n'>{a['n']}</span><a class='name' href='{a['href']}'><b>{escape(a['name'])}</b> "
         f"<span class='muted'>· {escape(a['does'])}</span></a>"
-        f"<span class='state {state}'><i aria-hidden='true'></i>{escape(words)}</span></li>"
+        f"<span class='state {state}'><i aria-hidden='true'></i>{escape(words)}</span></div>"
+        f"<div class='nums'>"
+        + "".join(f"<div><div class='v'>{escape(v)}</div><div class='muted'>{escape(label)}</div></div>"
+                  for v, label in months[a['key']]['numbers'])
+        + f"<a class='link open' href='{a['href']}'>Open Agent {a['n']}</a></div></li>"
         for a, state, words in states)
-
     waiting = waiting_items(db)
     if waiting:
         items = "".join(
@@ -226,18 +236,9 @@ def home(request: Request, agent: str = "support", sent: str = "", error: str = 
         waiting_html = ("<p class='mono label muted'>Waiting on you · 0</p>"
                         "<div class='card quiet'><p class='muted' style='margin:0'>Nothing is waiting for you.</p></div>")
 
-    tabs = "".join(
-        f"<a class='pill{' on' if a['key'] == agent else ''}' role='tab' aria-selected='{str(a['key'] == agent).lower()}' "
-        f"href='/dashboard?agent={a['key']}#month'>Agent {a['n']} · {escape(a['name'])}</a>" for a in AGENTS)
-    data = support_month(db) if agent == "support" else leads_month(db)
-    current = AGENTS[0] if agent == "support" else AGENTS[1]
-    nums = "".join(f"<div><div class='v'>{escape(v)}</div><div class='muted'>{escape(label)}</div></div>"
-                   for v, label in data["numbers"])
-    recent = "".join(
-        f"<li><a href='{href}'>{escape(subject)}</a><span class='did'>{escape(did)}"
-        f"{f' <span class=mono>· {escape(t)}</span>' if t else ''}</span></li>"
-        for subject, did, t, href in data["recent"]) or "<li class='muted'>Nothing yet this month.</li>"
-
+    kinds = "".join(
+        f"<label><input type='radio' name='kind' value='{k}'{' checked' if k == 'new' else ''}> {escape(label)}</label>"
+        for k, (label, _subject) in REQUEST_KINDS.items())
     notice = ""
     if sent:
         notice = "<p class='ok'>Sent to Srinivas, who will get back to you about it.</p>"
@@ -249,24 +250,18 @@ def home(request: Request, agent: str = "support", sent: str = "", error: str = 
 <h1>{headline}</h1>
 <ul class='agents'>{rows}</ul>
 {waiting_html}
-<p class='mono label muted' id='month'>This month, by agent</p>
-<div class='picker' role='tablist' aria-label='Agents'>{tabs}</div>
-<div class='panel' role='tabpanel'>
-  <div class='nums'>{nums}</div>
-  <ul class='recent'>{recent}</ul>
-  <a class='link' href='{current['href']}'>Open Agent {current['n']}'s dashboard</a>
-</div>
-<form class='ask' method='post' action='/dashboard/request-agent' id='request'>
+<details class='ask' id='request'{' open' if (sent or error) else ''}>
+  <summary><span><b>Need something?</b> <span class='muted'>A new agent, a change, or a fix.</span></span>
+    <span class='pill'>Ask Srinivas</span></summary>
+  <form method='post' action='/dashboard/request-agent'>
   {notice}
-  <div class='row'><div><p style='margin:0;font-weight:600'>Have another job for an agent?</p>
-  <p class='muted' style='margin:2px 0 0'>Describe it in a few lines. It goes straight to Srinivas.</p></div></div>
-  <label class='mono' for='desc' style='display:block;margin-top:18px'>What should it do?</label>
-  <textarea id='desc' name='description' required minlength='20' maxlength='2000'
-    placeholder='For example: chase unpaid wholesale invoices after 14 days and tell me who has not paid.'></textarea>
-  <label class='mono' for='contact'>Best way to reach you (optional)</label>
-  <input id='contact' name='contact' maxlength='200' placeholder='Email or phone'>
-  <button class='pill primary' type='submit'>Request a new agent</button>
-</form>
+  <div class='kinds' role='radiogroup' aria-label='What do you need?'>{kinds}</div>
+  <textarea name='description' required minlength='10' maxlength='2000' aria-label='What do you need?'
+    placeholder='For example: chase unpaid wholesale invoices after 14 days, or reply to Spanish emails too.'></textarea>
+  <div class='send'><input type='text' name='contact' maxlength='200' placeholder='Your email or phone (optional)' aria-label='Your email or phone'>
+  <button class='pill primary' type='submit'>Send</button></div>
+  </form>
+</details>
 """
     return HTMLResponse(_page("Home", "home", body))
 
@@ -281,6 +276,13 @@ def _same_origin(request: Request) -> bool:
     return urlparse(origin).netloc == host
 
 
+REQUEST_KINDS = {
+    "new": ("A new agent", "New agent request"),
+    "change": ("A change to an agent", "Change request"),
+    "fix": ("Something isn't right", "Fix request"),
+}
+
+
 @router.post("/request-agent")
 async def request_agent(request: Request, background: BackgroundTasks, _=Depends(require_login),
                         db: Session = Depends(get_db)):
@@ -289,15 +291,17 @@ async def request_agent(request: Request, background: BackgroundTasks, _=Depends
     form = parse_qs((await request.body()).decode("utf-8", "replace"))
     description = (form.get("description") or [""])[0].strip()
     contact = (form.get("contact") or [""])[0].strip()[:200]
-    if not 20 <= len(description) <= 2000:
-        return RedirectResponse("/dashboard?error=Please+describe+the+job+in+20+to+2000+characters.#request",
+    kind = (form.get("kind") or ["new"])[0]
+    kind = kind if kind in REQUEST_KINDS else "new"
+    if not 10 <= len(description) <= 2000:
+        return RedirectResponse("/dashboard?error=Please+describe+it+in+10+to+2000+characters.#request",
                                 status_code=303)
     hour_ago = utcnow() - timedelta(hours=1)
     recent = db.scalar(select(func.count()).select_from(AgentRequest).where(AgentRequest.created_at >= hour_ago)) or 0
     if recent >= MAX_REQUESTS_PER_HOUR:
         return RedirectResponse("/dashboard?error=Too+many+requests+this+hour.+Please+try+again+later.#request",
                                 status_code=303)
-    req = AgentRequest(description=description, contact=contact, created_at=utcnow())
+    req = AgentRequest(description=f"{REQUEST_KINDS[kind][0]}: {description}", contact=contact, created_at=utcnow())
     db.add(req)
     db.commit()
     job = Job(key=f"notify_request:{req.id}", kind="notify_request", ref_id=req.id, due_at=utcnow(),
@@ -341,7 +345,9 @@ def notify_request(db: Session, job: Job, s: Settings) -> None:
     channels = request_channels(s)
     if not channels:
         raise RuntimeError("no channel configured (set SLACK_BOT_TOKEN or OWNER_NOTIFY_EMAIL)")
-    subject = f"New agent request from {s.store_name}"
+    label = req.description.split(":", 1)[0]
+    subject = next((subj for lab, subj in REQUEST_KINDS.values() if lab == label), "New agent request")
+    subject = f"{subject} from {s.store_name}"
     text = (f"{slack_escape(req.description)}\n\nReach them at: {slack_escape(req.contact) or 'not given'}\n"
             f"Sent from the client dashboard at {req.created_at:%Y-%m-%d %H:%M} UTC.")
     sent, errors = [], []
