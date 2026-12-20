@@ -5,7 +5,7 @@ In order, as in the approved layout:
 2. Waiting on you: refunds (Agent 1) and offers (Agent 2) waiting for a person.
 3. One tab per agent with this month's numbers and recent items.
 4. "Request a new agent": the only thing on the dashboard that writes. The
-   request is saved first, then sent to Srinivas in Slack and by email. If
+   request is saved first, then sent to the operator in Slack and by email. If
    sending fails, the scheduler retries it, so a request is never lost.
 """
 from __future__ import annotations
@@ -240,7 +240,7 @@ def home(request: Request, agent: str = "support", sent: str = "", error: str = 
         for k, (label, _subject) in REQUEST_KINDS.items())
     notice = ""
     if sent:
-        notice = "<p class='ok'>Sent to Srinivas, who will get back to you about it.</p>"
+        notice = "<p class='ok'>Request sent. You'll hear back about it soon.</p>"
     elif error:
         notice = f"<p class='err'>{escape(error)}</p>"
     body = f"""
@@ -251,14 +251,14 @@ def home(request: Request, agent: str = "support", sent: str = "", error: str = 
 {waiting_html}
 <details class='ask' id='request'{' open' if (sent or error) else ''}>
   <summary><span><b>Need something?</b> <span class='muted'>A new agent, a change, or a fix.</span></span>
-    <span class='pill'>Ask Srinivas</span></summary>
+    <span class='pill primary'>+ New request</span></summary>
   <form method='post' action='/dashboard/request-agent'>
   {notice}
   <div class='kinds' role='radiogroup' aria-label='What do you need?'>{kinds}</div>
   <textarea name='description' required minlength='10' maxlength='2000' aria-label='What do you need?'
     placeholder='For example: chase unpaid wholesale invoices after 14 days, or reply to Spanish emails too.'></textarea>
   <div class='send'><input type='text' name='contact' maxlength='200' placeholder='Your email or phone (optional)' aria-label='Your email or phone'>
-  <button class='pill primary' type='submit'>Send</button></div>
+  <button class='pill primary' type='submit'>Send request</button></div>
   </form>
 </details>
 """

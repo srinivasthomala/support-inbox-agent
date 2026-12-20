@@ -167,7 +167,7 @@ def test_request_a_new_agent_saves_and_notifies(client):
     assert req.notified_at is not None and req.channels == "slack"
     assert db.query(Job).filter_by(kind="notify_request").one().status == "done"
     db.close()
-    assert "Sent to Srinivas" in client.get("/dashboard?sent=1").text
+    assert "Request sent." in client.get("/dashboard?sent=1").text
     r = client.post("/dashboard/request-agent", content="kind=fix&description=Spanish+emails+go+unanswered",
                     headers={"Content-Type": "application/x-www-form-urlencoded"})
     subject, text = client.sent[-1]
