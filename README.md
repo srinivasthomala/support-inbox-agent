@@ -115,7 +115,7 @@ The `live-*.png` shots come from a copy of both agents' live records with person
 
 ## Tests
 
-102 tests drive both agents with fake Gmail, Sheets, Slack and a scripted fake Claude client, at no API cost:
+103 tests drive both agents with fake Gmail, Sheets, Slack and a scripted fake Claude client, at no API cost:
 
 ```bash
 python -m venv venv && venv/Scripts/pip install -r requirements-dev.txt
