@@ -43,15 +43,15 @@ SCORES = {"hot": "s-hot", "warm": "s-warm", "cold": "s-cold"}
 PERIODS = {"month": "This month", "30d": "Last 30 days", "all": "Since launch"}
 
 CSS = """
-.a-person{background:#fff;border-style:dashed}
-.score{display:inline-block;border-radius:999px;padding:2px 10px;font:500 11.5px 'JetBrains Mono',monospace;
-  letter-spacing:.04em;text-transform:uppercase;border:1.5px solid var(--ink)}
-.s-hot{background:var(--cobalt);color:#fff;border-color:var(--cobalt)}
-.s-warm{background:#DCE3FB}
-.s-cold{background:#fff;color:var(--muted);border-color:#c9c9c2}
+.a-person{background:#fff;border:1px dashed var(--peach)}
+.score{display:inline-block;border-radius:999px;padding:2px 10px;font:600 11px Inter,system-ui,sans-serif;
+  letter-spacing:.06em;text-transform:uppercase;border:1px solid transparent}
+.s-hot{background:var(--peach);color:#fff}
+.s-warm{background:var(--peach-soft);color:var(--peach-deep)}
+.s-cold{background:#fff;color:var(--muted);border-color:var(--line)}
 .tagrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
-.tag{display:inline-block;border:1.5px solid #c9c9c2;border-radius:999px;padding:2px 11px;font:12px 'JetBrains Mono',monospace;color:var(--muted)}
-.tag.alert{background:var(--alert-soft);color:var(--alert);border-color:var(--alert)}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 11px;font-size:12.5px;color:var(--muted);background:#fff}
+.tag.alert{background:var(--peach-soft);color:var(--peach-deep);border-color:var(--peach-line)}
 .step.lead .num{background:#fff;color:var(--ink)}
 .step.system p{color:var(--muted);font-size:14px}
 .step.system .num{background:transparent;border-style:dashed;color:var(--muted)}
