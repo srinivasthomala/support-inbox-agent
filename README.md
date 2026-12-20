@@ -115,14 +115,14 @@ The Agent 1 screenshots come from a copy of the live records with personal addre
 
 ## Tests
 
-81 tests drive both agents with fake Gmail, Sheets, Slack and a scripted fake Claude client, at no API cost:
+96 tests drive both agents with fake Gmail, Sheets, Slack and a scripted fake Claude client, at no API cost:
 
 ```bash
 python -m venv venv && venv/Scripts/pip install -r requirements-dev.txt
 venv/Scripts/python -m pytest
 ```
 
-They cover Agent 1's replies, order privacy, refund approvals, amount and window checks, escalation on API failure, duplicates, auto-reply skipping and the circuit breaker; Agent 2's routing, priced replies, the price, discount and link checks, scoring, the follow-up schedule (including restarts, stuck jobs and replies arriving mid-schedule), offer approvals and rejections with double clicks, the Cal.com webhook, all per-lead limits and fail-safes; and the dashboards' login, numbers, escaping and the request form.
+They cover Agent 1's replies, order privacy, refund approvals, amount and window checks, escalation on API failure, duplicates, auto-reply skipping and the circuit breaker; Agent 2's routing, priced replies, the price, discount and link checks, scoring, the follow-up schedule (including restarts, stuck jobs and replies arriving mid-schedule), offer approvals and rejections with double clicks, the Cal.com webhook, all per-lead limits and fail-safes; and the dashboards' login, numbers, escaping and the request form. One more check validates the shape of every tool schema sent to Claude, since the fake client never looks at them.
 
 Four more tests run against the real accounts and are skipped unless `LIVE=1`: a row written to and read back from a test tab in the sheet, an offer approval posted to Slack and edited, an email to the +wholesale alias routed to Agent 2, and one real Claude enquiry with fake transports (about $0.11 per run, measured):
 
