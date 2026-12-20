@@ -157,7 +157,7 @@ def leads_month(db: Session) -> dict:
     return {
         "numbers": [(str(len(leads)), "new lead" if len(leads) == 1 else "new leads"),
                     (str(len(booked)), "call booked" if len(booked) == 1 else "calls booked"),
-                    (short_time(median), "typical first reply")],
+                    (short_time(median), "first reply" if len(firsts) == 1 else "typical first reply")],
         "recent": recent,
     }
 
