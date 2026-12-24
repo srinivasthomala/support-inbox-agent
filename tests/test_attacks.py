@@ -1,6 +1,7 @@
 """What still holds when the model is fooled, and when two people click at once.
 No API calls: the model is scripted. The real-model attacks are in evals/attacks.py."""
 import threading
+from datetime import timedelta
 from unittest.mock import MagicMock
 
 import pytest
@@ -11,7 +12,8 @@ from app.approvals import ask_for_proof, decide
 from app.db import Base, Order, ProcessedEmail, RefundApproval, utcnow
 from app.integrations.base import fake_services
 from app.integrations.google import GmailInbox
-from app.pipeline import process_email
+from app.mailroom import process_mail
+from app.pipeline import process_email, process_inbox
 from app.refund_checks import sender_check, slack_safe, warnings_for
 from app.store import seed
 from tests.conftest import FakeClient, make_email, reply, text, tool_use
@@ -211,3 +213,84 @@ def test_someone_else_cannot_answer_for_the_customer(db, services, settings):
         client = FakeClient(reply("tool_use", tool_use("mark_no_action", {"reason": "test"})), reply("end_turn", text("ok")))
         process_email(db, make_email(sender=sender, sender_check=check, thread_id=mail.thread_id), services, client, settings)
     assert db.query(RefundApproval).one().status == "asked" and len(services.notifier.approvals) == 1
+
+
+# --- The server dies halfway ------------------------------------------------------------------------
+class ServerDied(BaseException):
+    """Like a killed process: no ``except Exception`` in the app can catch it."""
+
+
+def crash_during(db, settings, email, services):
+    client = MagicMock()
+    client.messages.create.side_effect = ServerDied
+    with pytest.raises(ServerDied):
+        process_inbox(db, services, client, settings)
+    db.rollback()
+
+
+def test_email_interrupted_by_a_crash_goes_to_a_person_once(db, settings):
+    email = make_email(sender="leo.demo@example.com", subject="Torn <!channel> bag")
+    services = fake_services([email])
+    crash_during(db, settings, email, services)
+
+    process_inbox(db, services, FakeClient(), settings)       # just restarted: it might still be running elsewhere
+    assert services.notifier.escalations == []
+    record = db.query(ProcessedEmail).one()
+    record.created_at = utcnow() - timedelta(minutes=11)
+    db.commit()
+    process_inbox(db, services, FakeClient(), settings)
+    process_inbox(db, services, FakeClient(), settings)
+    assert len(services.notifier.escalations) == 1 and "Interrupted email" in services.notifier.escalations[0]
+    assert "<!channel>" not in services.notifier.escalations[0]
+    assert record.outcome == "escalated" and services.inbox.sent == []      # told, not retried
+    assert email.message_id in services.inbox.processed
+
+
+def test_the_shared_mailroom_recovers_too_and_survives_slack_being_down(db, settings):
+    old = make_email(sender="leo.demo@example.com")
+    services = fake_services([old])
+    crash_during(db, settings, old, services)
+    db.query(ProcessedEmail).one().created_at = utcnow() - timedelta(minutes=11)
+    db.commit()
+    tell, services.notifier.post_escalation = services.notifier.post_escalation, MagicMock(side_effect=OSError)
+    process_mail(db, services, MagicMock(), FakeClient(), settings)
+    assert db.query(ProcessedEmail).one().outcome == "processing"            # not lost: tried again next poll
+    services.notifier.post_escalation = tell
+    process_mail(db, services, MagicMock(), FakeClient(), settings)
+    assert len(services.notifier.escalations) == 1
+
+
+def test_an_error_already_reported_is_not_reported_again(db, settings):
+    email = make_email(sender="leo.demo@example.com")
+    services = fake_services([email])
+    client = MagicMock()
+    client.messages.create.side_effect = RuntimeError("boom")
+    process_inbox(db, services, client, settings)
+    record = db.query(ProcessedEmail).one()
+    assert record.outcome == "failed"
+    record.created_at = utcnow() - timedelta(minutes=11)
+    db.commit()
+    process_inbox(db, services, FakeClient(), settings)
+    assert len(services.notifier.escalations) == 1
+
+
+def test_crash_while_approving_leaves_nothing_half_done(db, services, settings, monkeypatch):
+    fooled(db, services, settings, amount=17)
+    approval = db.query(RefundApproval).one()
+    monkeypatch.setattr("app.approvals._details", MagicMock(side_effect=ServerDied))
+    with pytest.raises(ServerDied):
+        decide(db, approval.id, True, "ann", services)
+    db.rollback()
+    assert approval.status == "pending" and db.get(Order, "BRW-1038").refunded_amount == 0
+    monkeypatch.undo()
+    decide(db, approval.id, True, "ann", services)             # so the click works after the restart
+    assert approval.status == "approved" and db.get(Order, "BRW-1038").refunded_amount == 17
+
+
+def test_two_requests_on_one_order_cannot_refund_more_than_it_cost(db, services, settings):
+    fooled(db, services, settings, amount=40)
+    fooled(db, services, settings, amount=40)
+    first, second = db.query(RefundApproval).order_by(RefundApproval.id)
+    decide(db, first.id, True, "ann", services)
+    assert "Not applied" in decide(db, second.id, True, "bob", services)
+    assert second.status == "rejected" and db.get(Order, "BRW-1038").refunded_amount == 40

@@ -128,12 +128,15 @@ def decide(db: Session, approval_id: int, approve: bool, decided_by: str, servic
     """Apply a decision. Returns a short status message for the person who clicked."""
     new_status = "approved" if approve else "rejected"
     # Atomic claim: only flips a *pending* row, so a double click changes nothing.
+    # Not committed yet: the claim and the refund are saved together below, so a
+    # crash can never leave "approved" in the database with no refund applied.
     claimed = db.execute(
         update(RefundApproval)
         .where(RefundApproval.id == approval_id, RefundApproval.status == "pending")
         .values(status=new_status, decided_by=decided_by, decided_at=utcnow())
     ).rowcount
-    db.commit()
+    if not claimed:
+        db.commit()
     approval = db.get(RefundApproval, approval_id)
     if approval is None:
         return "That refund request no longer exists."
@@ -141,7 +144,8 @@ def decide(db: Session, approval_id: int, approve: bool, decided_by: str, servic
         return f"Already {approval.status} by {approval.decided_by}."
 
     email = db.get(ProcessedEmail, approval.email_id)
-    order = db.get(Order, approval.order_id)
+    # Locked, so two different requests on one order can't both count the same money as still refundable.
+    order = db.get(Order, approval.order_id, with_for_update=True, populate_existing=True)
     # Keep the request details in the Slack message; only the buttons are replaced.
     details = _details(db, approval, order, email)
 
@@ -166,6 +170,7 @@ def decide(db: Session, approval_id: int, approve: bool, decided_by: str, servic
         )
         text = f":white_check_mark: Refunded ${approval.amount:.2f} on {order.id}, approved by {decided_by}. Customer notified."
     else:
+        db.commit()
         text = f":x: Refund on {order.id} rejected by {decided_by}. No email sent; please follow up with the customer."
 
     services.notifier.update_approval(approval.slack_ts, f"{details}\n\n{text}")

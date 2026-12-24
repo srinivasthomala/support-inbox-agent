@@ -8,6 +8,7 @@ For every new email:
 4. Run the agent. The email text goes in as untrusted data.
 5. If the agent didn't pick a final action (limit hit, API down, refusal),
    escalate to a person. Nothing is ever silently dropped.
+   If the process dies halfway, the next poll tells a person (recover_interrupted).
 6. Log one row to the ledger sheet and label the email processed.
 """
 from __future__ import annotations
@@ -18,7 +19,7 @@ import time
 from datetime import timedelta
 
 import anthropic
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -28,6 +29,7 @@ from app.approvals import answer_to_proof_request, waiting_for_proof
 from app.config import Settings
 from app.db import ProcessedEmail, utcnow
 from app.integrations.base import Email, Services
+from app.integrations.slack import slack_escape
 
 logger = logging.getLogger(__name__)
 
@@ -195,9 +197,39 @@ def process_email(
     return finish(toolbox.final_action, toolbox.summary, toolbox.category)
 
 
+STUCK_AFTER = timedelta(minutes=10)  # far longer than one email can take (see the agent's own limits)
+
+
+def mark_failed(db: Session, message_id: str) -> None:
+    """An error a person has already been told about, so recover_interrupted leaves it alone."""
+    db.execute(update(ProcessedEmail).where(ProcessedEmail.message_id == message_id,
+                                            ProcessedEmail.outcome == "processing").values(outcome="failed"))
+    db.commit()
+
+
+def recover_interrupted(db: Session, services: Services) -> int:
+    """Emails that were claimed but never finished because the process died.
+
+    Never retried: the reply may have gone out just before the crash. A person is
+    told instead. Telling them twice is harmless and missing them is not, so the
+    alert goes out before the row is updated."""
+    stuck = db.scalars(select(ProcessedEmail).where(
+        ProcessedEmail.outcome == "processing", ProcessedEmail.created_at < utcnow() - STUCK_AFTER)).all()
+    for record in stuck:
+        services.notifier.post_escalation(
+            f"*Interrupted email*: the agent stopped while handling this one. A reply or a refund request may "
+            f"or may not have gone out, so it was not retried. Please check the thread.\n"
+            f"From: {slack_escape(record.sender)}\nSubject: {slack_escape(record.subject)}")
+        record.outcome, record.summary = "escalated", "The agent was interrupted; handed to a person"
+        db.commit()
+        services.inbox.mark_processed(record.message_id)
+    return len(stuck)
+
+
 def process_inbox(db: Session, services: Services, client: anthropic.Anthropic, settings: Settings,
                   own_address: str = "") -> int:
     handled = 0
+    recover_interrupted(db, services)
     for email in services.inbox.fetch_new():
         try:
             if process_email(db, email, services, client, settings, own_address) is not None:
@@ -212,6 +244,7 @@ def process_inbox(db: Session, services: Services, client: anthropic.Anthropic, 
                     f"*Processing error* for {email.sender_email} / {email.subject}. Please handle manually."
                 )
                 services.inbox.mark_processed(email.message_id)  # stop re-fetching it
+                mark_failed(db, email.message_id)
             except Exception:
                 logger.exception("could not alert about %s", email.message_id)
     return handled

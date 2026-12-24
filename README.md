@@ -68,6 +68,7 @@ The intake is a Gmail plus-alias rather than a form: the store just publishes th
 | Mail floods and runaway costs | Agent 1 stops auto-handling over 30 emails an hour. Agent 2 takes at most 20 new leads an hour, and each lead has limits of 10 runs, $1.00 of AI cost and 4 emails a day. A run that hits a limit hands the lead to a person |
 | The agent gets stuck or the API is down | Step, time and token limits. If no final action is chosen, the email or lead goes to a person in Slack: nothing is silently dropped |
 | Double-clicks on Approve | Approval is an atomic "pending → approved" update; rules are re-checked at click time |
+| The server dies halfway | Approval and refund are saved in one transaction, so there is never one without the other. An email left half-handled is not retried (the reply may already have gone out): a person is told in Slack |
 | Forged Slack or Cal.com requests | Slack webhooks are verified with the signing secret and rejected if older than 5 minutes. Cal.com webhooks are verified with an HMAC-SHA256 signature |
 | Formula injection into the sheet, or `@channel` pings from an email | Rows are written as raw values, never as formulas. Text from emails is escaped before it goes into Slack |
 
