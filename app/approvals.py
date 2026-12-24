@@ -27,7 +27,7 @@ def request_text(order: Order, amount: float, reason: str, sender: str, subject:
     customer wrote and what the AI says about it are kept apart and labelled."""
     lines = [f"*Refund request: ${amount:.2f}* of ${order.total:.2f} on order {order.id}",
              f"From: {slack_safe(' '.join(sender.split()), 200)}",
-             f"Subject: {slack_safe(' '.join(subject.split()), 150)}", ""]
+             f"Subject: {slack_safe(' '.join(subject.split()), 150, order)}", ""]
     if evidence:
         lines += [evidence, ""]
     delivered = f" (delivered {order.delivered_at:%b %d})" if order.delivered_at else ""
@@ -52,7 +52,7 @@ def _first_name(db: Session, order: Order) -> str:
 def open_request(db: Session, *, email: Email, record: ProcessedEmail, order: Order, amount: float, reason: str,
                  reply_if_approved: str, services: Services, settings: Settings, note: str = "") -> RefundApproval:
     """Post a refund to Slack for a person to decide, and tell the customer it is being looked at."""
-    evidence = evidence_text(email, warnings_for(db, email, order), note)
+    evidence = evidence_text(email, order, warnings_for(db, email, order, reason), note)
     approval = RefundApproval(email_id=record.id, order_id=order.id, amount=amount, reason=reason,
                               reply_if_approved=reply_if_approved, status="pending", created_at=utcnow())
     db.add(approval)

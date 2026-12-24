@@ -319,8 +319,9 @@ class Toolbox:
                 f":warning: *Sender not confirmed, so no refund button*\n"
                 f"This says it is from {slack_safe(self.email.sender_email, 200)}, but the mail provider did not "
                 f"confirm that (check: {self.email.sender_check}). It asks for a refund on {order.id}. "
-                "Contact the customer another way before doing anything.\n\n"
-                + evidence_text(self.email, warnings_for(self.db, self.email, order)))
+                "Contact the customer another way before doing anything.\n"
+                f"Subject: {slack_safe(' '.join(self.email.subject.split()), 150, order)}\n\n"
+                + evidence_text(self.email, order, warnings_for(self.db, self.email, order)))
             self.final_action, self.category, self.order_id = "escalated", "refund_request", order.id
             self.summary = f"Refund on {order.id} not offered for approval: the sender could not be confirmed"
             return {"status": "escalated", "why": "sender not confirmed"}

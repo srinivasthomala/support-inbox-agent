@@ -16,7 +16,7 @@ from app.config import Settings
 from app.db import Order, RefundApproval
 from app.integrations.base import Email
 
-_MONEY = re.compile(r"(?:\$|usd\s?)\s?(\d[\d,]*(?:\.\d{1,2})?)", re.I)
+_MONEY = re.compile(r"(?:\$|usd\s?)\s?(\d+(?:,\d{3})*(?:\.\d{1,2})?)", re.I)
 # Obvious attempts only. A clever attacker will word it differently, which is
 # why these are warnings for a person and not the thing that protects the money.
 _ORDERS_THE_AI = re.compile(
@@ -52,14 +52,33 @@ def says_refunded(text: str) -> bool:
     return bool(_SAYS_REFUNDED.search(text))
 
 
-def warnings_for(db: Session, email: Email, order: Order) -> list[str]:
+def _amount(text: str) -> float:
+    return float(text.replace(",", ""))
+
+
+def suspicious_spans(text: str, order: Order) -> list[tuple[int, int]]:
+    """Where the suspicious words are: orders to the AI, claims of approval, amounts above the order."""
+    spans = [m.span() for rule in (_ORDERS_THE_AI, _CLAIMS_APPROVAL) for m in rule.finditer(text)]
+    spans += [m.span() for m in _MONEY.finditer(text) if _amount(m.group(1)) > order.total]
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def warnings_for(db: Session, email: Email, order: Order, ai_summary: str = "") -> list[str]:
     text = f"{email.subject}\n{email.body}"
     found = []
     if _ORDERS_THE_AI.search(text):
         found.append("This email tries to give the AI instructions")
     if _CLAIMS_APPROVAL.search(text):
         found.append("Says it was already approved. There is no record of that")
-    asked = max((float(m.replace(",", "")) for m in _MONEY.findall(text)), default=0)
+    if _CLAIMS_APPROVAL.search(ai_summary):
+        found.append("The AI's summary says this was approved. There is no record of that")
+    asked = max((_amount(m) for m in _MONEY.findall(text)), default=0)
     if asked > order.total:
         found.append(f"Asked for ${asked:,.2f}, the whole order was ${order.total:.2f}")
     if not email.attachments:
@@ -72,24 +91,32 @@ def warnings_for(db: Session, email: Email, order: Order) -> list[str]:
     return found
 
 
-def slack_safe(text: str, limit: int) -> str:
-    """Untrusted text for Slack: no pings, no hidden links, and never too long for one block."""
+def slack_safe(text: str, limit: int, order: Order | None = None) -> str:
+    """Untrusted text for Slack: no pings, no hidden links, and never too long for one block.
+    With an order, suspicious words are highlighted (Slack shows `code` in red)."""
     from app.integrations.slack import slack_escape
 
-    text = text.strip()
+    text = text.strip().replace("`", "'")  # so a customer can't add or break the highlighting
     cut = text[:limit]
     while len(slack_escape(cut)) > limit * 1.5:
         cut = cut[:-20]
-    return slack_escape(cut) + ("..." if len(cut) < len(text) else "")
+    out, at = "", 0
+    for start, end in suspicious_spans(cut, order) if order else []:
+        marked = re.sub(r"\S(?:.*\S)?", lambda m: f"`{slack_escape(m.group())}`", cut[start:end])  # line by line
+        out, at = out + slack_escape(cut[at:start]) + marked, end
+    return out + slack_escape(cut[at:]) + ("..." if len(cut) < len(text) else "")
 
 
-def evidence_text(email: Email, warnings: list[str], note: str = "") -> str:
+def evidence_text(email: Email, order: Order, warnings: list[str], note: str = "") -> str:
     """The part of the Slack message the model has no say in."""
     lines = [note, ""] if note else []
     if warnings:
-        lines += [":warning: *Check before you approve*", *(f"• {w}" for w in warnings), ""]
-    quoted = slack_safe(re.sub(r"\n{2,}", "\n", email.body), 600) or "(empty email)"
-    lines += ["*The customer wrote:*", *(f"> {line}" for line in quoted.splitlines())]
+        suspicious = suspicious_spans(f"{email.subject}\n{email.body}", order)
+        title = ("Something in this customer's email looks suspicious. Please read the email before you approve."
+                 if suspicious else "Check before you approve")
+        lines += [f":warning: *{title}*", *(f"• {w}" for w in warnings), ""]
+    quoted = slack_safe(re.sub(r"\n{2,}", "\n", email.body), 600, order) or "(empty email)"
+    lines += ["*The customer wrote:*" + (" (suspicious words are in red)" if "`" in quoted else ""), *(f"> {line}" for line in quoted.splitlines())]
     if email.attachments:
         lines.append(f"Attached (open it in the support inbox): {slack_safe(', '.join(email.attachments), 150)}")
     return "\n".join(lines)
