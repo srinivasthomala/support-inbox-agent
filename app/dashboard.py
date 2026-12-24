@@ -244,8 +244,8 @@ def plain_steps(trace: list[dict]) -> list[dict]:
             amount = inp.get("amount")
             amount_text = f"${amount:.2f}" if isinstance(amount, (int, float)) else "a"
             text = (f"Asked a person to approve a {amount_text} refund on {inp.get('order_id', 'the order')}: "
-                    "posted Approve and Reject buttons to Slack and sent the customer a holding reply")
-            detail = inp.get("holding_reply")
+                    "posted the buttons to Slack and told the customer it is being reviewed")
+            detail = inp.get("holding_reply")  # older records only: the words are fixed now
         elif name == "escalate_to_human":
             text, detail = "Handed the email to a person in Slack", inp.get("summary")
             if inp.get("reason"):
@@ -282,6 +282,8 @@ def person_step(a: RefundApproval) -> dict:
         text = "A person clicked Reject in Slack. No refund, no email to the customer."
     elif a.status == "pending":
         text = "Waiting for a person to click Approve or Reject in Slack. Nothing is refunded until then."
+    elif a.status in ("asked", "answered"):
+        text = "A person clicked Ask for proof in Slack. The customer was asked for a photo. Nothing was refunded."
     else:
         text = "No one decided before the demo was reset, so nothing was refunded."
     return {"kind": "person", "text": text, "ok": True, "ms": None,
@@ -476,6 +478,10 @@ def activity_detail(email_id: int, request: Request, _=Depends(require_login), d
                        f"{escape(_after(approval.created_at, approval.decided_at))}.")
         elif approval.status == "pending":
             decided = "<b>Waiting for a person.</b> The Approve and Reject buttons are in Slack."
+        elif approval.status == "asked":
+            decided = "<b>Asked for proof.</b> Waiting for the customer to reply with a photo."
+        elif approval.status == "answered":
+            decided = "<b>Asked for proof.</b> The customer replied, which opened a new request."
         else:
             decided = "<b>Not decided.</b> The request expired when the demo was reset."
         approval_html = (f"<div class='card tint'><h2>Refund approval</h2><p><b>{_money(approval.amount)}</b> on "
@@ -509,11 +515,11 @@ def approvals(request: Request, _=Depends(require_login), db: Session = Depends(
     headline = (f"{_money(refunded)} refunded, every one approved by a person." if groups["approved"]
                 else "No refunds issued yet.")
     sections = ""
-    titles = {"pending": "Waiting for a decision", "approved": "Approved", "rejected": "Rejected",
+    titles = {"pending": "Waiting for a decision", "asked": "Asked for proof", "approved": "Approved", "rejected": "Rejected",
               "expired": "Expired (demo reset)"}
     for status, title in titles.items():
         rows = groups.get(status, [])
-        if status == "expired" and not rows:
+        if status in ("expired", "asked") and not rows:
             continue
         if rows:
             trs = "".join(

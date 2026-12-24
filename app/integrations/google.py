@@ -17,6 +17,7 @@ from googleapiclient.discovery import build
 
 from app.config import Settings
 from app.integrations.base import Email
+from app.refund_checks import sender_check
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,13 @@ def _body(payload: dict) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def _attachments(payload: dict) -> list[str]:
+    names = [payload["filename"]] if payload.get("filename") else []
+    for part in payload.get("parts", []) or []:
+        names += _attachments(part)
+    return names
+
+
 class GmailInbox:
     def __init__(self, s: Settings):
         self.svc = build("gmail", "v1", credentials=credentials(s), cache_discovery=False)
@@ -90,7 +98,10 @@ class GmailInbox:
         emails = []
         for m in reversed(listed.get("messages", [])):  # oldest first
             full = self.svc.users().messages().get(userId="me", id=m["id"], format="full").execute()
-            headers = {h["name"].lower(): h["value"] for h in full["payload"].get("headers", [])}
+            raw_headers = full["payload"].get("headers", [])
+            headers = {h["name"].lower(): h["value"] for h in raw_headers}
+            # The first one is Gmail's own. The dict above keeps the last, which a sender could have written.
+            auth = next((h["value"] for h in raw_headers if h["name"].lower() == "authentication-results"), None)
             name, addr = parseaddr(headers.get("from", ""))
             emails.append(
                 Email(
@@ -103,6 +114,8 @@ class GmailInbox:
                     received_at=datetime.fromtimestamp(int(full["internalDate"]) / 1000, tz=timezone.utc),
                     rfc822_id=headers.get("message-id", ""),
                     headers=headers,
+                    sender_check=sender_check(auth),
+                    attachments=_attachments(full["payload"]),
                 )
             )
         return emails

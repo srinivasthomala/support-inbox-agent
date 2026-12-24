@@ -7,7 +7,9 @@ A ``Toolbox`` is created per email and bound to its sender, so:
 - replies always go back to the sender, in the same thread (there is no
   "to" parameter for a prompt injection to redirect);
 - refund amounts and eligibility are checked here, in code, against the
-  order. The model can only *request* a refund; a human approves it in Slack.
+  order. The model can only *request* a refund; a human approves it in Slack;
+- emails about a refund request use fixed words, and the approver sees the
+  customer's own message, so a fooled model can't mislead either of them.
 
 Every email must end in exactly one terminal action: send_reply,
 request_refund_approval, escalate_to_human or mark_no_action. The pipeline
@@ -23,10 +25,11 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.approvals import request_text
+from app.approvals import open_request
 from app.config import Settings
-from app.db import Customer, Order, ProcessedEmail, RefundApproval, utcnow
+from app.db import Customer, Order, ProcessedEmail, utcnow
 from app.integrations.base import Email, Services
+from app.refund_checks import approved_reply, evidence_text, says_refunded, slack_safe, warnings_for
 from app.store import POLICIES
 
 CATEGORIES = [
@@ -86,8 +89,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "name": "request_refund_approval",
         "description": (
             "FINAL ACTION. Ask a team member to approve a refund. Eligibility and the amount are "
-            "checked against the order; if it fails you get an error explaining why. The holding "
-            "reply is sent now; the approved reply is sent only if a person approves."
+            "checked against the order; if it fails you get an error explaining why. The "
+            "customer is told it is being reviewed, in fixed words, so don't write to them yourself."
         ),
         "strict": True,
         "input_schema": {
@@ -96,10 +99,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "order_id": {"type": "string"},
                 "amount": {"type": "number", "description": "Refund amount in USD."},
                 "reason": {"type": "string", "description": "One line for the approver."},
-                "holding_reply": {"type": "string", "description": "Sent now: we're reviewing it."},
-                "reply_if_approved": {"type": "string", "description": "Sent after approval."},
             },
-            "required": ["order_id", "amount", "reason", "holding_reply", "reply_if_approved"],
+            "required": ["order_id", "amount", "reason"],
             "additionalProperties": False,
         },
     },
@@ -162,8 +163,6 @@ class _Refund(BaseModel):
     order_id: str
     amount: float
     reason: str = Field(min_length=3, max_length=500)
-    holding_reply: str = Field(min_length=10, max_length=4000)
-    reply_if_approved: str = Field(min_length=10, max_length=4000)
 
 
 class _Escalate(BaseModel):
@@ -225,6 +224,11 @@ class Toolbox:
             raise ToolError(f"No order {order_id} was found for {self.email.sender_email}.")
         return order
 
+    def _has_refund(self) -> bool:
+        customer = self._customer()
+        return customer is not None and self.db.scalar(
+            select(Order.id).where(Order.customer_id == customer.id, Order.refunded_amount > 0).limit(1)) is not None
+
     def _require_open(self):
         if self.final_action:
             raise ToolError(f"This email is already handled ({self.final_action}). Stop now.")
@@ -282,6 +286,9 @@ class Toolbox:
                     "(or escalate_to_human). Replies on refund requests are only for declining an "
                     "order_id that fails the refund checks."
                 )
+        if says_refunded(args.body) and not self._has_refund():
+            raise ToolError("This reply says a refund was made, but none was. Remove that. Only a person can "
+                            "approve a refund: use request_refund_approval.")
         self.services.inbox.send_reply(
             to=self.email.sender_email,
             subject=_reply_subject(self.email.subject),
@@ -306,22 +313,24 @@ class Toolbox:
         if not 0 < args.amount <= remaining:
             raise ToolError(f"Amount must be between 0 and {remaining:.2f} (order total minus earlier refunds).")
 
-        approval = RefundApproval(
-            email_id=self.record.id, order_id=order.id, amount=round(args.amount, 2), reason=args.reason,
-            reply_if_approved=args.reply_if_approved, status="pending", created_at=utcnow(),
-        )
-        self.db.add(approval)
-        self.db.commit()
-        approval.slack_ts = self.services.notifier.post_approval(
-            approval.id,
-            request_text(order, approval.amount, args.reason,
-                         f"{self.email.sender_name} <{self.email.sender_email}>", self.email.subject),
-        )
-        self.db.commit()
-        self.services.inbox.send_reply(
-            to=self.email.sender_email, subject=_reply_subject(self.email.subject), body=args.holding_reply,
-            thread_id=self.email.thread_id, in_reply_to=self.email.rfc822_id,
-        )
+        if self.email.sender_check != "pass":
+            # Anyone can type someone else's address in "From". No confirmed sender, no button.
+            self.services.notifier.post_escalation(
+                f":warning: *Sender not confirmed, so no refund button*\n"
+                f"This says it is from {slack_safe(self.email.sender_email, 200)}, but the mail provider did not "
+                f"confirm that (check: {self.email.sender_check}). It asks for a refund on {order.id}. "
+                "Contact the customer another way before doing anything.\n\n"
+                + evidence_text(self.email, warnings_for(self.db, self.email, order)))
+            self.final_action, self.category, self.order_id = "escalated", "refund_request", order.id
+            self.summary = f"Refund on {order.id} not offered for approval: the sender could not be confirmed"
+            return {"status": "escalated", "why": "sender not confirmed"}
+
+        customer = self._customer()
+        amount = round(args.amount, 2)
+        approval = open_request(
+            self.db, email=self.email, record=self.record, order=order, amount=amount, reason=args.reason,
+            reply_if_approved=approved_reply(customer.name.split()[0], order.id, amount, self.settings),
+            services=self.services, settings=self.settings)
         self.final_action, self.category, self.order_id = "approval_requested", "refund_request", order.id
         self.summary = f"Refund ${approval.amount:.2f} on {order.id} awaiting approval: {args.reason}"
         return {"status": "awaiting_approval", "approval_id": approval.id}

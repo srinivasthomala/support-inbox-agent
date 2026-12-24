@@ -89,11 +89,20 @@ class RefundApproval(Base):
     amount: Mapped[float] = mapped_column(Float)
     reason: Mapped[str] = mapped_column(Text)
     reply_if_approved: Mapped[str] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|approved|rejected
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|approved|rejected|asked|answered
     decided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     slack_ts: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RefundEvidence(Base):
+    """What the approver was shown that did not come from the model: the customer's
+    own words and the warnings. Its own table, so a running database needs no migration."""
+
+    __tablename__ = "refund_evidence"
+    approval_id: Mapped[int] = mapped_column(ForeignKey("refund_approvals.id"), primary_key=True)
+    text: Mapped[str] = mapped_column(Text)
 
 
 _engine = None

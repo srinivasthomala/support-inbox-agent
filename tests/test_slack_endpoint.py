@@ -64,3 +64,11 @@ def test_reject_button(client):
     body = _body("reject_refund", "3")
     client.post("/slack/actions", content=body, headers=_signed(body))
     assert client.clicks == [(3, False, "srinivas")]
+
+
+def test_ask_for_proof_button(client, monkeypatch):
+    asked = []
+    monkeypatch.setattr(main, "_handle_ask_proof", lambda *a: asked.append(a))
+    body = _body("ask_refund_proof", "5")
+    client.post("/slack/actions", content=body, headers=_signed(body))
+    assert asked == [(5, False, "srinivas")] and client.clicks == []

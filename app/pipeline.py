@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.loop import AgentLimits, run_agent
 from app.agent.tools import TOOL_DEFINITIONS, Toolbox
+from app.approvals import answer_to_proof_request, waiting_for_proof
 from app.config import Settings
 from app.db import ProcessedEmail, utcnow
 from app.integrations.base import Email, Services
@@ -40,8 +41,8 @@ How to work:
 shipping, returns, refunds, products, subscriptions or contact questions. Never guess order \
 details, dates, prices or policies.
 - send_reply when you can fully answer from the data and policies.
-- request_refund_approval for refund requests that fit the policy. A person approves it; never \
-promise the refund is done. If the checks say the order isn't eligible, decline kindly with \
+- request_refund_approval for refund requests that fit the policy. A person approves it, and the \
+customer is told it is being reviewed; never say a refund is done. If the checks say the order isn't eligible, decline kindly with \
 send_reply (category refund_request, that order_id) and quote the policy, or escalate_to_human \
 if there is a reason a person should look.
 - escalate_to_human for angry or upset customers, legal threats, safety issues, wholesale or \
@@ -149,6 +150,14 @@ def process_email(
             f"Auto-handling paused for: {email.sender_email} / {email.subject}"
         )
         return finish("escalated", "Volume limit: handed to a person", "other")
+
+    # A person asked this customer for proof: their answer goes straight back to a person.
+    asked = waiting_for_proof(db, email)
+    if asked is not None and email.sender_check == "pass":
+        record.order_id = asked.order_id
+        answer_to_proof_request(db, asked, email, record, services, settings)
+        return finish("approval_requested", f"Customer replied with proof for the ${asked.amount:.2f} refund on "
+                      f"{asked.order_id}; waiting for a person", "refund_request")
 
     # 4. Run the agent.
     toolbox = Toolbox(db, email, record, services, settings)

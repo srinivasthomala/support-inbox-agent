@@ -112,11 +112,12 @@ leads = fake_lead_services(support.inbox)
 _n = itertools.count(1)
 
 
-def email(sender, name, subject, body, thread=None, to=ALIAS, headers=None):
+def email(sender, name, subject, body, thread=None, to=ALIAS, headers=None, attachments=()):
     n = next(_n)
     return Email(message_id=f"demo-{n}", thread_id=thread or f"demo-thread-{n}", sender_email=sender,
                  sender_name=name, subject=subject, body=body, received_at=clock.now(),
-                 rfc822_id=f"<demo-{n}@example.com>", headers={"to": to, **(headers or {})})
+                 rfc822_id=f"<demo-{n}@example.com>", headers={"to": to, **(headers or {})},
+                 sender_check="pass", attachments=list(attachments))
 
 
 def at(day, hh, mm=0):
@@ -469,14 +470,11 @@ at(19, 11, 20)
 claude.add("leo.demo@example.com",
            step(call("lookup_orders", {"order_id": "BRW-1038"}), call("get_policy", {"topic": "returns_refunds"})),
            step(call("request_refund_approval", {
-               "order_id": "BRW-1038", "amount": 28.0, "reason": "Ceramic dripper arrived cracked (photo attached)",
-               "holding_reply": "Hi Leo,\n\nI'm sorry the dripper arrived cracked. A team member is reviewing your "
-                                "$28.00 refund now and you'll hear back shortly.\n\nBrewline Support",
-               "reply_if_approved": "Hi Leo,\n\nYour $28.00 refund for the dripper on BRW-1038 is on its way. It "
-                                    "takes 5-7 business days to show up.\n\nBrewline Support"})),
+               "order_id": "BRW-1038", "amount": 28.0, "reason": "Ceramic dripper arrived cracked (photo attached)"})),
            done())
 deliver(email("leo.demo@example.com", "Leo Garcia", "Cracked dripper on BRW-1038",
-              "The ceramic dripper in BRW-1038 arrived cracked. Photo attached.", to="brewline.support@gmail.com"))
+              "The ceramic dripper in BRW-1038 arrived cracked. Photo attached.", to="brewline.support@gmail.com",
+              attachments=["dripper.jpg"]))
 
 # Dec 19 · Lead: Little Fern, the price guard stops a made-up total, then the right one goes out
 at(19, 15, 40)

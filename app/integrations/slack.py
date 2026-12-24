@@ -19,6 +19,8 @@ BUTTONS = {
     "quote": ("approve_quote", "reject_quote", "Approve offer", "Send this offer?",
               "The lead is emailed the offer right away."),
 }
+# A third choice, for when the approver can't tell: (action id, label)
+EXTRA_BUTTON = {"refund": ("ask_refund_proof", "Ask for proof")}
 
 
 class SlackNotifier:
@@ -28,6 +30,9 @@ class SlackNotifier:
 
     def post_approval(self, approval_id: int, text: str, kind: str = "refund") -> str | None:
         approve_id, reject_id, label, title, confirm = BUTTONS[kind]
+        extra = [{"type": "button", "action_id": action_id, "value": str(approval_id),
+                  "text": {"type": "plain_text", "text": extra_label}}
+                 for action_id, extra_label in [EXTRA_BUTTON[kind]]] if kind in EXTRA_BUTTON else []
         resp = self.client.chat_postMessage(
             channel=self.channel,
             text=text,
@@ -46,6 +51,7 @@ class SlackNotifier:
                                 "deny": {"type": "plain_text", "text": "Cancel"},
                             },
                         },
+                        *extra,
                         {
                             "type": "button", "style": "danger", "action_id": reject_id,
                             "value": str(approval_id), "text": {"type": "plain_text", "text": "Reject"},

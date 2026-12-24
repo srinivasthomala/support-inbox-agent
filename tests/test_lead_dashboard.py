@@ -257,7 +257,7 @@ def test_a_cancelled_call_is_not_counted_as_booked(client):
     from app.leads.dashboard import booked_lead_ids
 
     db = session()
-    t = datetime(2026, 12, 20, 15, 0, tzinfo=timezone.utc)
+    t = datetime.now(timezone.utc) + timedelta(days=1)  # after the sample bookings, whatever today is
     db.add_all([LeadEvent(lead_id=1, code="booked", actor="lead", ok=1, data="{}", at=t),
                 LeadEvent(lead_id=1, code="booking_cancelled", actor="lead", ok=1, data="{}",
                           at=t + timedelta(minutes=3)),

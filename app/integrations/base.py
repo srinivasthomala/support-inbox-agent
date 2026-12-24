@@ -19,6 +19,8 @@ class Email:
     received_at: datetime
     rfc822_id: str = ""  # Message-ID header, for In-Reply-To threading
     headers: dict[str, str] = field(default_factory=dict)  # lower-cased names
+    sender_check: str = "unknown"  # pass | fail | unknown: did the mail provider confirm the From address?
+    attachments: list[str] = field(default_factory=list)  # file names
 
 
 class Inbox(Protocol):

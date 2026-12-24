@@ -21,7 +21,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from slack_sdk.signature import SignatureVerifier
 
 from app import dashboard, digest, home, pages
-from app.approvals import decide
+from app.approvals import ask_for_proof, decide
 from app.config import get_settings
 from app.db import init_db, session
 from app.integrations.base import Services
@@ -180,6 +180,17 @@ def _handle_click(approval_id: int, approve: bool, user: str):
         db.close()
 
 
+def _handle_ask_proof(approval_id: int, _approve: bool, user: str):
+    db = session()
+    try:
+        result = ask_for_proof(db, approval_id, user, build_services(), get_settings())
+        logger.info("approval %s by %s: %s", approval_id, user, result)
+    except Exception:
+        logger.exception("approval %s failed", approval_id)
+    finally:
+        db.close()
+
+
 def _handle_quote_click(approval_id: int, approve: bool, user: str):
     db = session()
     try:
@@ -193,6 +204,7 @@ def _handle_quote_click(approval_id: int, approve: bool, user: str):
 
 ACTIONS = {  # action id: (handler name, approve)
     "approve_refund": ("_handle_click", True), "reject_refund": ("_handle_click", False),
+    "ask_refund_proof": ("_handle_ask_proof", False),
     "approve_quote": ("_handle_quote_click", True), "reject_quote": ("_handle_quote_click", False),
 }
 

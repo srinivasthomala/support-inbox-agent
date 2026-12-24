@@ -82,7 +82,7 @@ def test_refund_waits_for_human_approval_then_applies_once(db, services, setting
     decide(db, approval.id, True, "srinivas", services)
     order = db.get(Order, "BRW-1038")
     assert order.refunded_amount == 17.0 and order.status == "delivered"  # partial refund
-    assert "refund is on its way" in services.inbox.sent[-1]["body"]
+    assert "$17.00 refund for order BRW-1038 is on its way" in services.inbox.sent[-1]["body"]
     assert "Ceramic pour-over dripper" in services.notifier.updates[-1][1]  # details kept after approval
 
     # A second click (or Slack retry) changes nothing.

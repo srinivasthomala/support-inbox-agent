@@ -188,7 +188,7 @@ def test_email_steps_in_plain_words(client):
     assert "Looked up order BRW-1038" in html
     assert "Read the store policy on returns and refunds" in html
     assert "Asked a person to approve a $28.00 refund on BRW-1038" in html
-    assert "posted Approve and Reject buttons to Slack" in html
+    assert "posted the buttons to Slack" in html
     assert "Waiting for a person to click Approve or Reject in Slack" in html
     assert "Hi Leo, a team member is reviewing your refund." in html
     assert "Waiting for a person." in html

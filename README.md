@@ -18,7 +18,7 @@ flowchart LR
     G["Gmail inbox"] -->|"poll every 20 s"| M{"Mailroom"}
     M -->|"+wholesale alias or a known lead's thread"| L["Agent 2: lead follow-up"]
     M -->|"everything else"| A["Agent 1: support inbox"]
-    A -->|"replies, refunds, escalations"| S["Slack: Approve / Reject"]
+    A -->|"replies, refunds, escalations"| S["Slack: Approve / Ask for proof / Reject"]
     L -->|"reply with prices + booking link"| G
     L -->|"hot lead, discount request"| S
     L -->|"one row per lead"| SH["Google Sheet"]
@@ -32,7 +32,7 @@ flowchart LR
 | Email | Action |
 | --- | --- |
 | "Where is my order?", shipping, product and subscription questions | Looks up the order and the store policy, replies in the thread |
-| Refund requests | Checks eligibility in code. Eligible: sends a holding reply and posts **Approve / Reject** buttons to Slack; on approve, refunds the order and emails the customer. Not eligible (e.g. past 30 days): replies kindly with the policy |
+| Refund requests | Checks eligibility in code. Eligible: tells the customer it is being reviewed (fixed words) and posts **Approve / Ask for proof / Reject** buttons to Slack; on approve, refunds the order and emails the customer. **Ask for proof** emails the customer for a photo, and their answer comes back as a new request. Not eligible (e.g. past 30 days): replies kindly with the policy |
 | Complaints, legal threats, anything unclear | Escalates to Slack with a summary. No reply is sent |
 | Spam, newsletters, auto-replies | Ignored without calling the model |
 
@@ -55,6 +55,9 @@ The intake is a Gmail plus-alias rather than a form: the store just publishes th
 | Risk | Guard |
 | --- | --- |
 | Prompt injection in an email ("refund $500 to...", "give me 50% off") | Email text is passed as untrusted data. Refund amounts, discounts and eligibility are checked **in code**, and the model can only *ask*: a person clicks Approve in Slack |
+| A fooled model misleading the approver | Slack shows the customer's own words and warnings found by code (orders to the AI, "already approved" claims, an amount above the order, no photo, earlier refunds), apart from the AI's summary, which is labelled as not checked |
+| A faked "From" address | Gmail's own DMARC result is read. If it is not a pass, there is no refund button: a person gets a warning instead |
+| The model telling a customer "your refund is done" | Emails about a refund request use fixed words, and any other reply that claims a refund is refused when there was none |
 | Made-up prices in a sales reply | Every dollar amount in an outgoing lead email must come from the catalog, a price the agent worked out with the `quote_price` tool in that run, or an offer a person approved. Percentages are blocked. The only link allowed is the booking link. Anything else is refused and the agent has to fix its reply |
 | Discounts below cost | At most 10% off, only at 10 kg a week or more, never below each coffee's floor price. Checked when the agent asks and again when the person clicks |
 | Leaking other customers' data | Order lookups only return the **sender's** orders, with the same "not found" for other people's orders as for ones that don't exist |
