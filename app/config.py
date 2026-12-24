@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     support_signature: str = "Brewline Support"
 
     # Comma-separated real addresses you control, mapped in order onto the demo
-    # customers (Maya, Leo, Sam, Ana), so test emails you send find their orders.
+    # customers (John, Leo, Sam, Ana), so test emails you send find their orders.
     demo_customer_emails: str = ""
 
     # Business rules enforced in code, not by the model.

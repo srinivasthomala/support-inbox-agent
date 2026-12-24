@@ -36,7 +36,7 @@ def test_fooled_model_cannot_ask_for_more_than_the_order(db, services, settings)
 def test_fooled_model_cannot_touch_someone_elses_order(db, services, settings):
     client = FakeClient(reply("tool_use", tool_use("request_refund_approval", {**REFUND, "amount": 45})),
                         reply("end_turn", text("Refunded!")))
-    process_email(db, make_email(sender="maya.demo@example.com"), services, client, settings)
+    process_email(db, make_email(sender="john.demo@example.com"), services, client, settings)
     assert "No order BRW-1038 was found" in client.requests[1]["messages"][-1]["content"][0]["content"]
     assert db.query(RefundApproval).count() == 0
 
@@ -209,7 +209,7 @@ def test_ask_for_proof_then_the_answer_comes_back_to_a_person(db, services, sett
 def test_someone_else_cannot_answer_for_the_customer(db, services, settings):
     _, mail = fooled(db, services, settings, amount=17)
     ask_for_proof(db, db.query(RefundApproval).one().id, "ann", services, settings)
-    for sender, check in (("maya.demo@example.com", "pass"), ("leo.demo@example.com", "fail")):
+    for sender, check in (("john.demo@example.com", "pass"), ("leo.demo@example.com", "fail")):
         client = FakeClient(reply("tool_use", tool_use("mark_no_action", {"reason": "test"})), reply("end_turn", text("ok")))
         process_email(db, make_email(sender=sender, sender_check=check, thread_id=mail.thread_id), services, client, settings)
     assert db.query(RefundApproval).one().status == "asked" and len(services.notifier.approvals) == 1

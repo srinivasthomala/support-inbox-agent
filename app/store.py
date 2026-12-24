@@ -54,7 +54,7 @@ def seed(db: Session, demo_emails: str | None = None) -> None:
         return
     now = utcnow()
     customers = [
-        Customer(id=1, email="maya.demo@example.com", name="Maya Patel"),
+        Customer(id=1, email="john.demo@example.com", name="John Miller"),
         Customer(id=2, email="leo.demo@example.com", name="Leo Garcia"),
         Customer(id=3, email="sam.demo@example.com", name="Sam Okafor"),
         Customer(id=4, email="ana.demo@example.com", name="Ana Lima"),

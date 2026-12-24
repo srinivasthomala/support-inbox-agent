@@ -104,13 +104,13 @@ def test_mailroom_sends_each_email_to_the_right_agent(db, s):
     client = FakeClient(
         reply("tool_use", tool_use("lookup_orders", {"order_id": "BRW-1042"})),
         reply("tool_use", tool_use("send_reply", {"category": "order_status", "order_id": "BRW-1042",
-                                                  "body": "Hi Maya, it shipped with UPS. Brewline Support"})),
+                                                  "body": "Hi John, it shipped with UPS. Brewline Support"})),
         reply("end_turn", text("ok")),
         *happy_path(),
     )
     handled = process_mail(db, support, leads, client, s)
     assert handled == {"support": 1, "leads": 1}
-    assert {m["to"] for m in support.inbox.sent} == {"maya.demo@example.com", "jo.demo@example.com"}
+    assert {m["to"] for m in support.inbox.sent} == {"john.demo@example.com", "jo.demo@example.com"}
 
 
 # --- the happy path ---------------------------------------------------------------------

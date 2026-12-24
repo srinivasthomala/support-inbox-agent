@@ -8,7 +8,7 @@ transaction: nothing on the live database is changed. Copies Agent 1's
 processed emails and refund approvals, and Agent 2's leads with their
 messages, runs, steps, offers and jobs, plus the workers' heartbeats, as they
 are, except for personal details: the real inboxes used to play the demo
-customers are swapped back to the demo ones (maya.demo@example.com, ...), each
+customers are swapped back to the demo ones (john.demo@example.com, ...), each
 lead's real address and name become a demo one (sam.demo@example.com, Sam
 Rivera) everywhere they appear, and any other personal address is masked. So
 the local dashboard shows the agents' real runs and is safe to screenshot.
@@ -33,7 +33,7 @@ from app.db import Base, Customer, ProcessedEmail, RefundApproval  # noqa: E402
 from app.home import AgentHeartbeat  # noqa: E402
 from app.leads.models import Job, Lead, LeadEvent, LeadMessage, LeadRun, QuoteApproval  # noqa: E402
 
-DEMO_EMAILS = {1: "maya.demo@example.com", 2: "leo.demo@example.com",
+DEMO_EMAILS = {1: "john.demo@example.com", 2: "leo.demo@example.com",
                3: "sam.demo@example.com", 4: "ana.demo@example.com"}
 STORE_ADDRESS = "brewline.support@gmail.com"  # public, on the store's home page
 PERSONAL_DOMAINS = ("gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com",

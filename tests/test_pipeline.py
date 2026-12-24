@@ -27,12 +27,12 @@ def test_order_status_is_answered_automatically(db, services, settings):
         reply("tool_use", tool_use("lookup_orders", {"order_id": "BRW-1042"})),
         reply("tool_use", tool_use("send_reply", {
             "category": "order_status", "order_id": "BRW-1042",
-            "body": "Hi Maya, BRW-1042 shipped with UPS (1Z999AA10123456784). Brewline Support"})),
+            "body": "Hi John, BRW-1042 shipped with UPS (1Z999AA10123456784). Brewline Support"})),
         reply("end_turn", text("Done")),
     )
     assert rec.outcome == "replied" and rec.category == "order_status" and rec.order_id == "BRW-1042"
     sent = services.inbox.sent[0]
-    assert sent["to"] == "maya.demo@example.com"  # always the sender
+    assert sent["to"] == "john.demo@example.com"  # always the sender
     assert sent["thread_id"] == email.thread_id and sent["in_reply_to"] == email.rfc822_id
     assert sent["subject"] == "Re: Where is my order?"
     # The tool result the model saw contained the real tracking number.
@@ -43,7 +43,7 @@ def test_order_status_is_answered_automatically(db, services, settings):
 
 
 def test_other_customers_orders_are_invisible(db, services, settings):
-    # Maya asks about Leo's order: same "not found" as a non-existent one.
+    # John asks about Leo's order: same "not found" as a non-existent one.
     email = make_email(body="What's in order BRW-1038?")
     rec, client = run(
         db, services, settings, email,
@@ -157,7 +157,7 @@ def test_only_one_final_action(db, services, settings):
     rec, client = run(
         db, services, settings, make_email(),
         reply("tool_use",
-              tool_use("send_reply", {"category": "order_status", "order_id": None, "body": "Hi Maya, on its way."}, id="a"),
+              tool_use("send_reply", {"category": "order_status", "order_id": None, "body": "Hi John, on its way."}, id="a"),
               tool_use("escalate_to_human", {"category": "other", "reason": "x", "summary": "x", "order_id": None}, id="b")),
         reply("end_turn", text("ok")),
     )
@@ -242,7 +242,7 @@ def test_demo_customer_emails_can_be_remapped(db):
     from app.db import Customer
     from app.store import seed
 
-    seed(db, demo_emails="Me+Maya@Gmail.com, me+leo@gmail.com")
+    seed(db, demo_emails="Me+John@Gmail.com, me+leo@gmail.com")
     emails = [c.email for c in db.query(Customer).order_by(Customer.id)]
-    assert emails[:2] == ["me+maya@gmail.com", "me+leo@gmail.com"]
+    assert emails[:2] == ["me+john@gmail.com", "me+leo@gmail.com"]
     assert emails[2] == "sam.demo@example.com"

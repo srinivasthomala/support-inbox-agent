@@ -50,7 +50,7 @@ def _populate():
     db = session()
     now = utcnow()
     # Agent 1: one routine email and one refund waiting.
-    db.add(ProcessedEmail(id=1, message_id="m1", thread_id="t1", sender="maya.demo@example.com",
+    db.add(ProcessedEmail(id=1, message_id="m1", thread_id="t1", sender="john.demo@example.com",
                           subject="Where is my order?", category="order_status", outcome="replied", steps=3,
                           latency_ms=9000, created_at=now - timedelta(hours=2)))
     db.add(ProcessedEmail(id=2, message_id="m2", thread_id="t2", sender="leo.demo@example.com",

@@ -44,7 +44,7 @@ def _reset_clock():
 _counter = {"n": 0}
 
 
-def make_email(sender="maya.demo@example.com", name="Maya Patel", subject="Where is my order?",
+def make_email(sender="john.demo@example.com", name="John Miller", subject="Where is my order?",
                body="Hi, where is order BRW-1042?", headers=None, message_id=None, thread_id=None,
                sender_check="pass", attachments=None):
     _counter["n"] += 1

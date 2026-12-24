@@ -207,13 +207,13 @@ _db.close()
 
 # Dec 2 · Agent 1: where is my order
 at(2, 9, 10)
-claude.add("maya.demo@example.com",
+claude.add("john.demo@example.com",
            step(call("lookup_orders", {"order_id": "BRW-1042"})),
            step(call("send_reply", {"category": "order_status", "order_id": "BRW-1042", "body":
-                "Hi Maya,\n\nYour order BRW-1042 shipped with UPS and is on its way. Tracking number: "
+                "Hi John,\n\nYour order BRW-1042 shipped with UPS and is on its way. Tracking number: "
                 "1Z999AA10123456784. Standard delivery takes 3-5 business days after dispatch.\n\nBrewline Support"})),
            done())
-deliver(email("maya.demo@example.com", "Maya Patel", "Where's my order?", "Hi, any news on order BRW-1042?",
+deliver(email("john.demo@example.com", "John Miller", "Where's my order?", "Hi, any news on order BRW-1042?",
               to="brewline.support@gmail.com"))
 
 # Dec 3 · Lead: Harbor Bistro, 8 kg, goes quiet -> two follow-ups -> closed
@@ -427,10 +427,10 @@ at(17, 13, 40)
 claude.add("Storing beans",
            step(call("get_policy", {"topic": "products"})),
            step(call("send_reply", {"category": "product_question", "order_id": None, "body":
-                "Hi Maya,\n\nKeep beans in an airtight container away from light, and use them within 4 weeks of "
+                "Hi John,\n\nKeep beans in an airtight container away from light, and use them within 4 weeks of "
                 "roasting. We don't recommend freezing beans you use every day.\n\nBrewline Support"})),
            done())
-deliver(email("maya.demo@example.com", "Maya Patel", "Storing beans",
+deliver(email("john.demo@example.com", "John Miller", "Storing beans",
               "What's the best way to store whole beans?", to="brewline.support@gmail.com"))
 
 # Dec 18 · Lead: Corner Café, 12 kg, hot -> asks for a discount -> waiting for a person
